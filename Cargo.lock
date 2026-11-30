@@ -3,6 +3,14 @@
 version = 4
 
 [[package]]
+name = "ai-assistant"
+version = "1.0.0"
+dependencies = [
+ "serde_json",
+ "trorpad-plugin",
+]
+
+[[package]]
 name = "git-panel"
 version = "1.0.0"
 dependencies = [

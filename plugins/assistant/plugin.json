@@ -1,0 +1,85 @@
+{
+  "id": "assistant",
+  "name": "ИИ-ассистент",
+  "version": "1.0.0",
+  "description": "Chat with Claude (Anthropic), OpenAI, Ollama or any OpenAI-compatible service (DeepSeek, Qwen, LM Studio…) about the open file or selection. Code from answers goes into the editor with one click. Needs your own API key; Ollama works without one.",
+  "description_ru": "Чат с Claude (Anthropic), OpenAI, Ollama или любым сервисом, совместимым с OpenAI (DeepSeek, Qwen, LM Studio…), о текущем файле или выделении. Код из ответа — в редактор одной кнопкой. Нужен свой ключ API; для Ollama ключ не нужен.",
+  "author": "Jozef2J",
+  "wasm": "plugin.wasm",
+  "permissions": [
+    "network"
+  ],
+  "domains": [
+    "api.anthropic.com",
+    "api.openai.com",
+    "localhost",
+    "127.0.0.1"
+  ],
+  "commands": [
+    {
+      "id": "open",
+      "title": "Открыть чат",
+      "key": "Ctrl+Alt+I"
+    },
+    {
+      "id": "explain",
+      "title": "Объяснить выделенное"
+    },
+    {
+      "id": "review",
+      "title": "Найти ошибки в выделенном"
+    },
+    {
+      "id": "improve",
+      "title": "Улучшить выделенное"
+    }
+  ],
+  "panels": [
+    {
+      "id": "chat",
+      "title": "ИИ-ассистент",
+      "dock": "left"
+    }
+  ],
+  "settings": [
+    {
+      "key": "anthropic_key",
+      "title": "Ключ API Anthropic",
+      "type": "secret"
+    },
+    {
+      "key": "openai_key",
+      "title": "Ключ API OpenAI",
+      "type": "secret"
+    },
+    {
+      "key": "ollama_url",
+      "title": "Адрес Ollama",
+      "type": "text",
+      "default": "http://localhost:11434"
+    },
+    {
+      "key": "other_url",
+      "title": "Адрес другого сервиса (совместимого с OpenAI)",
+      "type": "text",
+      "default": "https://api.deepseek.com/v1"
+    },
+    {
+      "key": "other_key",
+      "title": "Ключ API другого сервиса",
+      "type": "secret"
+    },
+    {
+      "key": "max_tokens",
+      "title": "Наибольшая длина ответа, токенов",
+      "type": "number",
+      "default": 8000
+    },
+    {
+      "key": "instructions",
+      "title": "Дополнительные указания ассистенту",
+      "type": "text",
+      "default": ""
+    }
+  ]
+}
