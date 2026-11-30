@@ -22,6 +22,27 @@
       "reviewed": true
     },
     {
+      "id": "assistant",
+      "name": "ИИ-ассистент",
+      "version": "1.0.0",
+      "download": "https://github.com/Jozef2J/trorpad-plugins/releases/download/assistant-v1.0.0/assistant-1.0.0.zip",
+      "sha256": "c9c2877bfcc43075d29b4a59f9301459f6eac99282f6b3c74a03d040031465fc",
+      "permissions": [
+        "network"
+      ],
+      "domains": [
+        "api.anthropic.com",
+        "api.openai.com",
+        "localhost",
+        "127.0.0.1"
+      ],
+      "description": "Chat with Claude (Anthropic), OpenAI, Ollama or any OpenAI-compatible service (DeepSeek, Qwen, LM Studio…) about the open file or selection. Code from answers goes into the editor with one click. Needs your own API key; Ollama works without one.",
+      "description_ru": "Чат с Claude (Anthropic), OpenAI, Ollama или любым сервисом, совместимым с OpenAI (DeepSeek, Qwen, LM Studio…), о текущем файле или выделении. Код из ответа — в редактор одной кнопкой. Нужен свой ключ API; для Ollama ключ не нужен.",
+      "author": "Jozef2J",
+      "homepage": "https://github.com/Jozef2J/trorpad-plugins/tree/main/plugins/assistant",
+      "reviewed": true
+    },
+    {
       "id": "text-tools",
       "name": "Текстовые инструменты",
       "version": "1.2.0",
