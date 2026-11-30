@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "plugins": [
+    {
+      "id": "git",
+      "name": "Git",
+      "version": "1.0.0",
+      "download": "https://github.com/Jozef2J/trorpad-plugins/releases/download/git-v1.0.0/git-1.0.0.zip",
+      "sha256": "f83b8f0a3518ca674c3db1b8a441438ef345f95e5e9c00e359d3e37e0712dcaf",
+      "permissions": [
+        "git",
+        "network"
+      ],
+      "domains": [
+        "api.github.com",
+        "gitlab.com"
+      ],
+      "description": "Git panel: changes, commits, branches, pull and push, marks of changed lines, pull and merge requests on GitHub and GitLab. Needs Git installed.",
+      "description_ru": "Панель Git: изменения, коммиты, ветки, получение и отправка, отметки изменённых строк, запросы на слияние GitHub и GitLab. Нужен установленный Git.",
+      "author": "Jozef2J",
+      "homepage": "https://github.com/Jozef2J/trorpad-plugins/tree/main/plugins/git",
+      "reviewed": true
+    },
+    {
+      "id": "text-tools",
+      "name": "Текстовые инструменты",
+      "version": "1.2.0",
+      "download": "https://github.com/Jozef2J/tror/releases/download/v0.33.0/trorpad-plugin-text-tools.zip",
+      "sha256": "ed00d6e6994cbdd3d9b802577f92af79d74bc0ca3c5e7c28453dc657542094c1",
+      "permissions": [],
+      "domains": [],
+      "description": "Sort lines, remove duplicates, format JSON, wrap in a tag, change case, text statistics, frequent words and TODO list. The example from the TrorPad SDK.",
+      "description_ru": "Сортировка строк, удаление повторов, форматирование JSON, обёртка в тег, смена регистра, статистика текста, частые слова и список TODO. Пример из SDK TrorPad.",
+      "author": "Jozef2J",
+      "homepage": "https://github.com/Jozef2J/tror/tree/main/sdk/examples/text-tools",
+      "reviewed": true
+    }
+  ]
+}
