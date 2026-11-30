@@ -1,0 +1,60 @@
+{
+  "id": "git",
+  "name": "Git",
+  "version": "1.0.0",
+  "description": "Git panel: changes, commits, branches, pull and push, marks of changed lines, pull and merge requests on GitHub and GitLab. Needs Git installed.",
+  "description_ru": "Панель Git: изменения, коммиты, ветки, получение и отправка, отметки изменённых строк, запросы на слияние GitHub и GitLab. Нужен установленный Git.",
+  "author": "Jozef2J",
+  "wasm": "plugin.wasm",
+  "permissions": [
+    "git",
+    "network"
+  ],
+  "domains": [
+    "api.github.com",
+    "gitlab.com"
+  ],
+  "events": [
+    "saved",
+    "opened",
+    "activeChanged"
+  ],
+  "commands": [
+    {
+      "id": "refresh",
+      "title": "Обновить",
+      "key": "Ctrl+Alt+G"
+    }
+  ],
+  "panels": [
+    {
+      "id": "git",
+      "title": "Git",
+      "dock": "left"
+    }
+  ],
+  "settings": [
+    {
+      "key": "github_token",
+      "title": "Токен GitHub",
+      "type": "secret"
+    },
+    {
+      "key": "gitlab_token",
+      "title": "Токен GitLab",
+      "type": "secret"
+    },
+    {
+      "key": "gitlab_url",
+      "title": "Адрес GitLab",
+      "type": "text",
+      "default": "https://gitlab.com"
+    },
+    {
+      "key": "gutter",
+      "title": "Отмечать изменённые строки",
+      "type": "bool",
+      "default": true
+    }
+  ]
+}
