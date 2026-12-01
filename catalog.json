@@ -24,9 +24,9 @@
     {
       "id": "assistant",
       "name": "ИИ-ассистент",
-      "version": "1.0.0",
-      "download": "https://github.com/Jozef2J/trorpad-plugins/releases/download/assistant-v1.0.0/assistant-1.0.0.zip",
-      "sha256": "c9c2877bfcc43075d29b4a59f9301459f6eac99282f6b3c74a03d040031465fc",
+      "version": "1.1.0",
+      "download": "https://github.com/Jozef2J/trorpad-plugins/releases/download/assistant-v1.1.0/assistant-1.1.0.zip",
+      "sha256": "a1df4a3d414ddf3d0f82b0f21137cb5acf46b1376a4e9a459113d5e53fd5cd6d",
       "permissions": [
         "network"
       ],
