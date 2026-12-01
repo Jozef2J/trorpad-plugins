@@ -162,20 +162,91 @@ fn summary(states: &[&str]) -> String {
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct Hunk {
+    pub old_start: usize,
+    pub old: Vec<String>,
+    pub new_start: usize,
+    pub new: Vec<String>,
+}
+
+pub fn parse_hunks(diff: &str) -> Vec<Hunk> {
+    let mut out: Vec<Hunk> = Vec::new();
+    for line in diff.lines() {
+        if line.starts_with("@@ ") {
+            let mut fields = line.split_whitespace().skip(1);
+            let (Some(old), Some(new)) = (fields.next(), fields.next()) else {
+                continue;
+            };
+            let start = |text: &str| {
+                text[1..]
+                    .split(',')
+                    .next()
+                    .unwrap_or("0")
+                    .parse::<usize>()
+                    .unwrap_or(0)
+            };
+            out.push(Hunk {
+                old_start: start(old),
+                old: Vec::new(),
+                new_start: start(new),
+                new: Vec::new(),
+            });
+        } else if let Some(hunk) = out.last_mut() {
+            if let Some(text) = line.strip_prefix('-').filter(|_| !line.starts_with("---")) {
+                hunk.old.push(text.to_owned());
+            } else if let Some(text) = line.strip_prefix('+').filter(|_| !line.starts_with("+++")) {
+                hunk.new.push(text.to_owned());
+            }
+        }
+    }
+    out
+}
+
+pub fn hunk_at(hunks: &[Hunk], line: usize) -> Option<&Hunk> {
+    hunks.iter().find(|h| {
+        if h.new.is_empty() {
+            h.new_start.max(1) == line
+        } else {
+            line >= h.new_start && line < h.new_start + h.new.len()
+        }
+    })
+}
+
+pub fn revert(text: &str, hunk: &Hunk) -> (usize, usize, String) {
+    let mut starts = vec![0usize];
+    for (i, ch) in text.chars().enumerate() {
+        if ch == '\n' {
+            starts.push(i + 1);
+        }
+    }
+    let total = text.chars().count();
+    let at = |line: usize| starts.get(line).copied().unwrap_or(total);
+    let old: String = hunk.old.iter().map(|l| format!("{l}\n")).collect();
+    if hunk.new.is_empty() {
+        let pos = at(hunk.new_start);
+        (pos, pos, old)
+    } else {
+        let from = at(hunk.new_start - 1);
+        let to = at(hunk.new_start - 1 + hunk.new.len());
+        (from, to, old)
+    }
+}
+
 #[derive(Default)]
 struct Panel {
     status: Status,
     branches: Vec<String>,
-    log: Vec<(String, String)>,
-    message: String,
-    picked: Option<usize>,
-    picked_staged: Option<usize>,
-    picked_pull: Option<usize>,
+    log: Vec<(String, String, String, String)>,
     forge: Option<Forge>,
     pulls: Vec<Pull>,
     problem: Option<String>,
     notice: String,
     open: bool,
+    busy: String,
+    commits: u64,
+    api: u32,
+    pending_merge: Option<usize>,
 }
 
 trorpad_plugin::export!(Panel);
@@ -194,16 +265,8 @@ fn git(args: &[&str]) -> Result<String, String> {
     }
 }
 
-fn mark(change: &Change) -> String {
-    let code = match change.code {
-        'M' => "изм",
-        'A' => "нов",
-        'D' => "удал",
-        'R' => "перим",
-        'U' => "нов",
-        _ => "?",
-    };
-    format!("{code}  {}", change.path)
+fn call(method: &str, params: Value) -> Result<(), String> {
+    trorpad_plugin::request(method, params).map(|_| ())
 }
 
 impl Panel {
@@ -262,14 +325,36 @@ impl Panel {
         self.branches = git(&["branch", "--format=%(refname:short)"])
             .map(|t| t.lines().map(str::to_owned).collect())
             .unwrap_or_default();
-        self.log = git(&["log", "--format=%h%x09%s", "-30"])
-            .map(|t| {
-                t.lines()
-                    .filter_map(|l| l.split_once('\t'))
-                    .map(|(h, s)| (h.to_owned(), s.to_owned()))
-                    .collect()
-            })
-            .unwrap_or_default();
+        self.log = git(&[
+            "log",
+            "--date=format:%d.%m %H:%M",
+            "--format=%h%x09%s%x09%cd%x09%an",
+            "-30",
+        ])
+        .map(|t| {
+            t.lines()
+                .map(|l| {
+                    let mut f = l.splitn(4, '\t').map(str::to_owned);
+                    (
+                        f.next().unwrap_or_default(),
+                        f.next().unwrap_or_default(),
+                        f.next().unwrap_or_default(),
+                        f.next().unwrap_or_default(),
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+        let sync = match (self.status.ahead, self.status.behind) {
+            (0, 0) => String::new(),
+            (a, 0) => format!(" ↑{a}"),
+            (0, b) => format!(" ↓{b}"),
+            (a, b) => format!(" ↓{b} ↑{a}"),
+        };
+        let _ = call(
+            "status",
+            json!({"text": format!("{}{sync}", self.status.branch), "tip": "Git: переключить ветку", "icon": "branch"}),
+        );
         let gitlab: String = host::setting("gitlab_url").unwrap_or_default();
         self.forge = git(&["remote", "get-url", "origin"])
             .ok()
@@ -481,97 +566,102 @@ impl Panel {
         host::decorate("git", &items)
     }
 
-    fn show(&mut self) -> Result<(), String> {
-        let mut items = Vec::new();
+    fn spec(&self) -> Value {
         if let Some(problem) = &self.problem {
-            items.push(ui::text(problem));
-            items.push(ui::button("refresh", "Обновить"));
-            return host::panel("git", ui::column(items));
+            return json!({"type": "scm", "problem": problem, "problem_actions": [{"id": "refresh", "label": "Обновить"}]});
         }
-        let s = &self.status;
-        let mut sync = String::new();
-        if s.behind > 0 {
-            sync.push_str(&format!("↓{} ", s.behind));
-        }
-        if s.ahead > 0 {
-            sync.push_str(&format!("↑{}", s.ahead));
-        }
-        if !s.upstream {
-            sync = "не отправлена".into();
-        }
-        items.push(ui::row(vec![
-            ui::select("branch", &s.branch, &self.branches),
-            ui::button("new_branch", "Новая…"),
-        ]));
-        if !sync.trim().is_empty() {
-            items.push(ui::small(sync.trim()));
-        }
-        items.push(ui::row(vec![
-            ui::button("refresh", "Обновить"),
-            ui::button("pull", "Получить"),
-            ui::button("push", "Отправить"),
-        ]));
-        if !self.notice.is_empty() {
-            items.push(ui::small(&self.notice));
-        }
-        items.push(ui::separator());
-        items.push(ui::strong(&format!("Изменения ({})", s.changed.len())));
-        if !s.changed.is_empty() {
-            let rows: Vec<String> = s.changed.iter().map(mark).collect();
-            items.push(ui::list("changed", &rows, self.picked));
-            items.push(ui::row(vec![
-                ui::button("stage", "Подготовить"),
-                ui::button("stage_all", "Всё"),
-                ui::button("diff", "Сравнить"),
-                ui::button("discard", "Отменить…"),
-            ]));
-        }
-        items.push(ui::strong(&format!("Подготовлено ({})", s.staged.len())));
-        if !s.staged.is_empty() {
-            let rows: Vec<String> = s.staged.iter().map(mark).collect();
-            items.push(ui::list("staged", &rows, self.picked_staged));
-            items.push(ui::row(vec![
-                ui::button("unstage", "Убрать"),
-                ui::button("diff_staged", "Сравнить"),
-            ]));
-        }
-        items.push(ui::small("Сообщение коммита"));
-        items.push(ui::multiline("message", &self.message));
-        items.push(ui::primary("commit", "Зафиксировать"));
-        if self.forge.is_some() {
-            items.push(ui::separator());
-            let name = if matches!(self.forge, Some(Forge::GitHub { .. })) {
-                "GitHub"
-            } else {
-                "GitLab"
+        let files = |list: &[Change]| -> Vec<Value> {
+            list.iter()
+                .map(|c| json!({"path": c.path, "status": c.code.to_string()}))
+                .collect()
+        };
+        let staged_empty = self.status.staged.is_empty();
+        let commit_label = if staged_empty && !self.status.changed.is_empty() {
+            "Зафиксировать всё"
+        } else {
+            "Зафиксировать"
+        };
+        let mut sections = vec![json!({
+            "id": "log",
+            "title": "Журнал",
+            "empty": "Коммитов пока нет",
+            "items": self.log.iter().enumerate().map(|(i, (hash, subject, date, author))| json!({
+                "id": hash,
+                "label": subject,
+                "note": date,
+                "tip": format!("{hash} · {author}"),
+                "state": if i == 0 { "head" } else { "" },
+            })).collect::<Vec<_>>(),
+        })];
+        if let Some(forge) = &self.forge {
+            let name = match forge {
+                Forge::GitHub { .. } => "GitHub",
+                Forge::GitLab { .. } => "GitLab",
             };
-            items.push(ui::strong(&format!("Запросы на слияние · {name}")));
-            if self.pulls.is_empty() {
-                items.push(ui::small("Открытых запросов нет"));
-            } else {
-                let rows: Vec<String> = self
-                    .pulls
-                    .iter()
-                    .map(|p| format!("#{} {} {}  ({})", p.number, p.checks, p.title, p.branch))
-                    .collect();
-                items.push(ui::list("pulls", &rows, self.picked_pull));
-            }
-            items.push(ui::row(vec![
-                ui::button("pulls_refresh", "Обновить"),
-                ui::button("merge", "Слить…"),
-                ui::button("new_pull", "Создать…"),
-            ]));
+            sections.push(json!({
+                "id": "pulls",
+                "title": format!("Запросы на слияние · {name}"),
+                "count": self.pulls.len(),
+                "empty": "Открытых запросов нет",
+                "items": self.pulls.iter().map(|p| json!({
+                    "id": p.number.to_string(),
+                    "label": format!("#{} {}", p.number, p.title),
+                    "note": p.branch,
+                    "state": match p.checks.as_str() { "✓" => "ok", "✗" => "fail", "…" => "pending", _ => "" },
+                    "tip": "Нажмите, чтобы слить",
+                })).collect::<Vec<_>>(),
+                "actions": [{"id": "pulls_refresh", "label": "Обновить"}, {"id": "new_pull", "label": "Создать…"}],
+            }));
         }
-        if !self.log.is_empty() {
-            items.push(ui::separator());
-            items.push(ui::strong("Журнал"));
-            let rows: Vec<String> = self.log.iter().map(|(h, s)| format!("{h}  {s}")).collect();
-            items.push(ui::list("log", &rows, None));
+        json!({
+            "type": "scm",
+            "branch": self.status.branch,
+            "branches": self.branches,
+            "ahead": self.status.ahead,
+            "behind": self.status.behind,
+            "busy": self.busy,
+            "placeholder": "Сообщение коммита (Ctrl+Enter)",
+            "commit_label": commit_label,
+            "commit_menu": [
+                {"id": "commit_push", "label": "Зафиксировать и отправить"},
+                {"id": "amend", "label": "Изменить последний коммит"},
+            ],
+            "commits": self.commits,
+            "groups": [
+                {"id": "staged", "title": "Подготовлено", "files": files(&self.status.staged)},
+                {"id": "changes", "title": "Изменения", "empty": "Нет изменений", "files": files(&self.status.changed)},
+            ],
+            "sections": sections,
+            "menu": [
+                {"id": "fetch", "label": "Получить сведения с сервера (fetch)"},
+                {"id": "stash", "label": "Спрятать изменения (stash)"},
+                {"id": "stash_pop", "label": "Вернуть спрятанные изменения"},
+                {"id": "new_branch", "label": "Новая ветка…"},
+            ],
+            "notice": self.notice,
+        })
+    }
+
+    fn show(&mut self) -> Result<(), String> {
+        if self.api == 0 {
+            self.api = trorpad_plugin::request("api", json!({}))
+                .ok()
+                .and_then(|v| v.as_u64())
+                .unwrap_or(1) as u32;
         }
-        host::panel("git", ui::column(items))
+        if self.api < 5 {
+            return host::panel(
+                "git",
+                ui::column(vec![ui::text(
+                    "Эта версия плагина Git работает в TrorPad 0.38 и новее. Обновите программу: Справка → Проверить обновления.",
+                )]),
+            );
+        }
+        host::panel("git", self.spec())
     }
 
     fn act(&mut self, result: Result<(), String>) -> Result<(), String> {
+        self.busy.clear();
         if let Err(e) = result {
             self.notice = e
                 .lines()
@@ -590,6 +680,92 @@ impl Panel {
         host::because(why);
         git(args).map(|_| ())
     }
+
+    fn working(&mut self, what: &str) {
+        self.busy = what.to_owned();
+        let _ = self.show();
+    }
+
+    fn commit(&mut self, message: &str, action: &str) -> Result<(), String> {
+        let amend = action == "amend";
+        if message.trim().is_empty() && !amend {
+            return Err("Напишите сообщение коммита".into());
+        }
+        if self.status.staged.is_empty() && !amend {
+            if self.status.changed.is_empty() {
+                return Err("Нет изменений для коммита".into());
+            }
+            git(&["add", "-A"])?;
+        }
+        self.working("commit");
+        let mut args = vec!["commit"];
+        if amend {
+            args.push("--amend");
+            if message.trim().is_empty() {
+                args.push("--no-edit");
+            }
+        }
+        if !message.trim().is_empty() {
+            args.extend(["-m", message.trim()]);
+        }
+        let why = if amend {
+            "изменить последний коммит"
+        } else {
+            "зафиксировать изменения"
+        };
+        self.run(why, &args)?;
+        self.commits += 1;
+        if action == "commit_push" {
+            self.refresh_local();
+            return self.push();
+        }
+        Ok(())
+    }
+
+    fn push(&mut self) -> Result<(), String> {
+        self.working("push");
+        let branch = self.status.branch.clone();
+        if self.status.upstream {
+            self.run("отправить коммиты на сервер", &["push"])
+        } else {
+            self.run(
+                "отправить новую ветку на сервер",
+                &["push", "-u", "origin", &branch],
+            )
+        }
+    }
+
+    fn diff(&self, path: &str, staged: bool) -> Result<(), String> {
+        let mut args = vec!["diff", "--no-color"];
+        if staged {
+            args.push("--cached");
+        }
+        args.extend(["--", path]);
+        let mut text = git(&args)?;
+        if text.trim().is_empty() {
+            text = git(&["diff", "--no-color", "--no-index", "--", "/dev/null", path])
+                .or_else(|e| {
+                    if e.is_empty() {
+                        Ok(String::new())
+                    } else {
+                        Err(e)
+                    }
+                })
+                .unwrap_or_default();
+        }
+        let name = path.rsplit('/').next().unwrap_or(path);
+        host::open_tab(&format!("{name}.diff"), &text)
+    }
+
+    fn current_hunks(&self) -> Vec<Hunk> {
+        let path = host::info().ok().and_then(|i| i.path).unwrap_or_default();
+        if path.is_empty() || path.contains("://") {
+            return Vec::new();
+        }
+        git(&["diff", "-U0", "--no-color", "HEAD", "--", &path])
+            .map(|d| parse_hunks(&d))
+            .unwrap_or_default()
+    }
 }
 
 impl Plugin for Panel {
@@ -602,7 +778,66 @@ impl Plugin for Panel {
         self.show()
     }
 
-    fn event(&mut self, name: &str, _params: &Value) -> Result<(), String> {
+    fn event(&mut self, name: &str, params: &Value) -> Result<(), String> {
+        match name {
+            "status" => {
+                self.refresh_local();
+                let mut items = self.branches.clone();
+                items.push("Новая ветка…".into());
+                return host::pick(
+                    "switch",
+                    &format!("Ветка (сейчас {})", self.status.branch),
+                    &items,
+                );
+            }
+            "gutter" => {
+                let line = params["line"].as_u64().unwrap_or(0) as usize;
+                let hunks = self.current_hunks();
+                let Some(hunk) = hunk_at(&hunks, line) else {
+                    return Ok(());
+                };
+                let mut text = String::new();
+                for l in &hunk.old {
+                    text.push_str(&format!("-{l}\n"));
+                }
+                for l in &hunk.new {
+                    text.push_str(&format!("+{l}\n"));
+                }
+                let title = if hunk.new.is_empty() {
+                    format!(
+                        "Удалено строк: {} (было с {} строки)",
+                        hunk.old.len(),
+                        hunk.old_start
+                    )
+                } else if hunk.old.is_empty() {
+                    format!("Добавлено строк: {}", hunk.new.len())
+                } else if hunk.new.len() == 1 {
+                    format!("Изменена строка {}", hunk.new_start)
+                } else {
+                    format!(
+                        "Изменено: строки {}–{}",
+                        hunk.new_start,
+                        hunk.new_start + hunk.new.len() - 1
+                    )
+                };
+                return call(
+                    "peek",
+                    json!({"title": title, "text": text, "diff": true, "actions": [{"id": "revert", "label": "Отменить изменение"}]}),
+                );
+            }
+            "peek" => {
+                if params["id"] == "revert" {
+                    let line = params["line"].as_u64().unwrap_or(0) as usize;
+                    let hunks = self.current_hunks();
+                    if let Some(hunk) = hunk_at(&hunks, line) {
+                        let (start, end, text) = revert(&host::text()?, hunk);
+                        host::replace(start, end, &text)?;
+                    }
+                }
+                return Ok(());
+            }
+            _ => {}
+        }
         let _ = self.gutter();
         if self.open && name == "saved" {
             self.refresh_local();
@@ -615,153 +850,118 @@ impl Plugin for Panel {
         self.open = true;
         self.notice.clear();
         self.refresh_local();
+        let _ = self.show();
         self.refresh_pulls();
         self.show()
     }
 
     fn panel_event(&mut self, _panel: &str, id: &str, value: &Value) -> Result<(), String> {
-        let index = value
-            .get("index")
-            .and_then(Value::as_u64)
-            .map(|i| i as usize);
-        let open = value.get("open").and_then(Value::as_bool).unwrap_or(false);
+        let field = |k: &str| value[k].as_str().unwrap_or_default().to_owned();
+        let path = field("path");
+        let staged = value["staged"].as_bool().unwrap_or(false);
         self.notice.clear();
-        let picked_path = |list: &[Change], at: Option<usize>| {
-            at.and_then(|i| list.get(i)).map(|c| c.path.clone())
-        };
         let result = match id {
             "refresh" => {
+                self.working("refresh");
                 self.refresh_local();
                 self.refresh_pulls();
                 Ok(())
             }
-            "pulls_refresh" => {
-                self.refresh_pulls();
-                Ok(())
+            "pull" => {
+                self.working("pull");
+                self.run("получить изменения с сервера", &["pull"])
             }
-            "message" => {
-                self.message = value.as_str().unwrap_or_default().to_owned();
-                return Ok(());
-            }
-            "changed" => {
-                self.picked = index;
-                if open {
-                    return self.panel_event("git", "diff", &Value::Null);
-                }
-                return self.show();
-            }
-            "staged" => {
-                self.picked_staged = index;
-                if open {
-                    return self.panel_event("git", "diff_staged", &Value::Null);
-                }
-                return self.show();
-            }
-            "pulls" => {
-                self.picked_pull = index;
-                return self.show();
-            }
-            "log" => {
-                if open && let Some((hash, _)) = index.and_then(|i| self.log.get(i)) {
-                    let hash = hash.clone();
-                    let text = git(&["show", "--stat", "--patch", "--no-color", &hash])?;
-                    return host::open_tab(&format!("{hash}.diff"), &text);
-                }
-                return Ok(());
-            }
-            "diff" | "diff_staged" => {
-                let staged = id == "diff_staged";
-                let path = if staged {
-                    picked_path(&self.status.staged, self.picked_staged)
-                } else {
-                    picked_path(&self.status.changed, self.picked)
-                };
-                let Some(path) = path else {
-                    self.notice = "Выберите файл в списке".into();
-                    return self.show();
-                };
-                let mut args = vec!["diff", "--no-color"];
-                if staged {
-                    args.push("--cached");
-                }
-                args.extend(["--", path.as_str()]);
-                let text = git(&args)?;
-                let text = if text.trim().is_empty() {
-                    host::read_file(&path).unwrap_or_default()
-                } else {
-                    text
-                };
-                let name = path.rsplit('/').next().unwrap_or(&path);
-                return host::open_tab(&format!("{name}.diff"), &text);
-            }
-            "stage" => match picked_path(&self.status.changed, self.picked) {
-                Some(path) => git(&["add", "--", &path]).map(|_| ()),
-                None => Err("Выберите файл в списке".into()),
-            },
-            "stage_all" => git(&["add", "-A"]).map(|_| ()),
-            "unstage" => match picked_path(&self.status.staged, self.picked_staged) {
-                Some(path) => git(&["restore", "--staged", "--", &path]).map(|_| ()),
-                None => Err("Выберите файл в списке".into()),
-            },
-            "discard" => match picked_path(&self.status.changed, self.picked) {
-                Some(path) => self.run(
-                    "вернуть файл к последней сохранённой версии, правки будут потеряны",
-                    &["restore", "--", &path],
-                ),
-                None => Err("Выберите файл в списке".into()),
-            },
-            "commit" => {
-                if self.message.trim().is_empty() {
-                    Err("Напишите сообщение коммита".into())
-                } else if self.status.staged.is_empty() {
-                    Err("Нет подготовленных файлов: нажмите «Подготовить» или «Всё»".into())
-                } else {
-                    let message = self.message.clone();
-                    let done = self.run(
-                        "зафиксировать подготовленные изменения",
-                        &["commit", "-m", &message],
-                    );
-                    if done.is_ok() {
-                        self.message.clear();
-                    }
-                    done
-                }
-            }
-            "pull" => self.run("получить изменения с сервера", &["pull"]),
-            "push" => {
-                let branch = self.status.branch.clone();
-                if self.status.upstream {
-                    self.run("отправить коммиты на сервер", &["push"])
-                } else {
-                    self.run(
-                        "отправить новую ветку на сервер",
-                        &["push", "-u", "origin", &branch],
-                    )
-                }
-            }
+            "push" => self.push(),
             "branch" => {
-                let target = value.as_str().unwrap_or_default().to_owned();
+                let target = field("name");
                 if target.is_empty() || target == self.status.branch {
                     return Ok(());
                 }
                 self.run("переключиться на другую ветку", &["switch", &target])
             }
             "new_branch" => return host::prompt("new_branch", "Новая ветка", ""),
-            "merge" => {
-                let Some(pull) = self.picked_pull.and_then(|i| self.pulls.get(i)) else {
-                    self.notice = "Выберите запрос в списке".into();
-                    return self.show();
+            "menu" => match field("id").as_str() {
+                "refresh" => {
+                    self.refresh_local();
+                    Ok(())
+                }
+                "fetch" => {
+                    self.working("pull");
+                    self.run(
+                        "получить сведения с сервера",
+                        &["fetch", "--all", "--prune"],
+                    )
+                }
+                "stash" => self.run(
+                    "спрятать незафиксированные изменения",
+                    &["stash", "push", "-u"],
+                ),
+                "stash_pop" => self.run("вернуть спрятанные изменения", &["stash", "pop"]),
+                "new_branch" => return host::prompt("new_branch", "Новая ветка", ""),
+                _ => Ok(()),
+            },
+            "commit" => {
+                let message = field("message");
+                let action = field("action");
+                self.commit(&message, &action)
+            }
+            "stage" => git(&["add", "--", &path]).map(|_| ()),
+            "unstage" => git(&["restore", "--staged", "--", &path]).map(|_| ()),
+            "discard" => {
+                let untracked = self
+                    .status
+                    .changed
+                    .iter()
+                    .any(|c| c.path == path && c.code == 'U');
+                if untracked {
+                    self.run(
+                        "удалить новый файл, он не сохранён в Git",
+                        &["clean", "-f", "--", &path],
+                    )
+                } else {
+                    self.run(
+                        "вернуть файл к последней сохранённой версии, правки будут потеряны",
+                        &["restore", "--", &path],
+                    )
+                }
+            }
+            "stage_all" => git(&["add", "-A"]).map(|_| ()),
+            "unstage_all" => git(&["restore", "--staged", "--", "."]).map(|_| ()),
+            "discard_all" => self.run(
+                "отменить все незафиксированные изменения в отслеживаемых файлах",
+                &["restore", "--", "."],
+            ),
+            "open" => return call("open_file", json!({"path": path})),
+            "diff" => return self.diff(&path, staged),
+            "item" => {
+                let item = field("id");
+                if field("section") == "log" {
+                    let text = git(&["show", "--stat", "--patch", "--no-color", &item])?;
+                    return host::open_tab(&format!("{item}.diff"), &text);
+                }
+                let number: u64 = item.parse().unwrap_or(0);
+                let Some(index) = self.pulls.iter().position(|p| p.number == number) else {
+                    return Ok(());
                 };
+                let pull = &self.pulls[index];
                 let title = format!("Слить #{} «{}» ({})?", pull.number, pull.title, pull.branch);
+                self.pending_merge = Some(index);
                 return host::pick("merge", &title, &["Слить", "Отмена"]);
             }
-            "new_pull" => {
-                return host::prompt(
-                    "new_pull",
-                    "Заголовок запроса на слияние",
-                    &self.log.first().map(|l| l.1.clone()).unwrap_or_default(),
-                );
-            }
+            "section_action" => match field("id").as_str() {
+                "pulls_refresh" => {
+                    self.refresh_pulls();
+                    Ok(())
+                }
+                "new_pull" => {
+                    return host::prompt(
+                        "new_pull",
+                        "Заголовок запроса на слияние",
+                        &self.log.first().map(|l| l.1.clone()).unwrap_or_default(),
+                    );
+                }
+                _ => Ok(()),
+            },
             _ => return Ok(()),
         };
         self.act(result)
@@ -769,12 +969,24 @@ impl Plugin for Panel {
 
     fn answer(&mut self, id: &str, answer: Answer) -> Result<(), String> {
         let result = match id {
+            "switch" => match answer.index {
+                Some(i) if i == self.branches.len() => {
+                    return host::prompt("new_branch", "Новая ветка", "");
+                }
+                Some(i) => match self.branches.get(i).cloned() {
+                    Some(name) if name != self.status.branch => {
+                        self.run("переключиться на другую ветку", &["switch", &name])
+                    }
+                    _ => Ok(()),
+                },
+                None => Ok(()),
+            },
             "new_branch" if !answer.value.trim().is_empty() => {
                 let name = answer.value.trim().to_owned();
                 self.run("создать ветку и перейти на неё", &["switch", "-c", &name])
             }
             "merge" if answer.index == Some(0) => {
-                self.picked_pull.map_or(Ok(()), |i| self.merge(i))
+                self.pending_merge.take().map_or(Ok(()), |i| self.merge(i))
             }
             "new_pull" if !answer.value.trim().is_empty() => self.create_pull(answer.value.trim()),
             _ => Ok(()),
@@ -854,6 +1066,21 @@ mod tests {
         );
         assert_eq!(forge("https://bitbucket.org/a/b.git", ""), None);
         assert_eq!(forge("/srv/repo.git", ""), None);
+    }
+
+    #[test]
+    fn hunks_can_be_reverted() {
+        let diff = "diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -2 +2 @@\n-two\n+TWO\n@@ -4,0 +5,1 @@\n+new\n@@ -6,1 +6,0 @@\n-six\n";
+        let hunks = parse_hunks(diff);
+        assert_eq!(hunks.len(), 3);
+        let text = "one\nTWO\nthree\nfour\nnew\nfive\n";
+        let changed = hunk_at(&hunks, 2).unwrap();
+        assert_eq!(revert(text, changed), (4, 8, "two\n".to_owned()));
+        let added = hunk_at(&hunks, 5).unwrap();
+        assert_eq!(revert(text, added), (19, 23, String::new()));
+        let removed = hunk_at(&hunks, 6).unwrap();
+        assert_eq!(revert(text, removed), (28, 28, "six\n".to_owned()));
+        assert!(hunk_at(&hunks, 3).is_none());
     }
 
     #[test]

@@ -1,7 +1,7 @@
 {
   "id": "git",
   "name": "Git",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Git panel: changes, commits, branches, pull and push, marks of changed lines, pull and merge requests on GitHub and GitLab. Needs Git installed.",
   "description_ru": "Панель Git: изменения, коммиты, ветки, получение и отправка, отметки изменённых строк, запросы на слияние GitHub и GitLab. Нужен установленный Git.",
   "author": "Jozef2J",
