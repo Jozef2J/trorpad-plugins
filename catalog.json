@@ -4,9 +4,9 @@
     {
       "id": "git",
       "name": "Git",
-      "version": "1.0.0",
-      "download": "https://github.com/Jozef2J/trorpad-plugins/releases/download/git-v1.0.0/git-1.0.0.zip",
-      "sha256": "f83b8f0a3518ca674c3db1b8a441438ef345f95e5e9c00e359d3e37e0712dcaf",
+      "version": "1.1.0",
+      "download": "https://github.com/Jozef2J/trorpad-plugins/releases/download/git-v1.1.0/git-1.1.0.zip",
+      "sha256": "23a6f473b994397b1e23f4f5666f720ab57cf61735fb463a14f1bf093987aa26",
       "permissions": [
         "git",
         "network"
