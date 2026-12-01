@@ -1,7 +1,7 @@
 {
   "id": "assistant",
   "name": "ИИ-ассистент",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Chat with Claude (Anthropic), OpenAI, Ollama or any OpenAI-compatible service (DeepSeek, Qwen, LM Studio…) about the open file or selection. Code from answers goes into the editor with one click. Needs your own API key; Ollama works without one.",
   "description_ru": "Чат с Claude (Anthropic), OpenAI, Ollama или любым сервисом, совместимым с OpenAI (DeepSeek, Qwen, LM Studio…), о текущем файле или выделении. Код из ответа — в редактор одной кнопкой. Нужен свой ключ API; для Ollama ключ не нужен.",
   "author": "Jozef2J",

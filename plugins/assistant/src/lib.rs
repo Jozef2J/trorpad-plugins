@@ -331,18 +331,49 @@ fn quick(id: &str) -> Option<&'static str> {
     }
 }
 
+#[derive(Clone, Default)]
+struct Chat {
+    id: u64,
+    title: String,
+    messages: Vec<Message>,
+}
+
 #[derive(Default)]
 pub struct Assistant {
     loaded: bool,
+    api: u32,
     provider: Provider,
     model: String,
-    models: Vec<String>,
-    draft: String,
+    models: Vec<(Provider, Vec<String>)>,
     file: bool,
     selection: bool,
-    chat: Vec<Message>,
-    pending: Option<String>,
+    chats: Vec<Chat>,
+    current: usize,
+    counter: u64,
+    busy: Option<String>,
     error: String,
+}
+
+fn message_json(m: &Message) -> Value {
+    json!({"user": m.user, "content": m.content, "shown": m.shown, "note": m.note})
+}
+
+fn message_from(m: &Value) -> Message {
+    Message {
+        user: m["user"].as_bool().unwrap_or(false),
+        content: m["content"].as_str().unwrap_or_default().to_owned(),
+        shown: m["shown"].as_str().unwrap_or_default().to_owned(),
+        note: m["note"].as_str().unwrap_or_default().to_owned(),
+    }
+}
+
+fn short(text: &str, limit: usize) -> String {
+    let line = text.lines().next().unwrap_or_default().trim();
+    if line.chars().count() > limit {
+        format!("{}…", line.chars().take(limit).collect::<String>())
+    } else {
+        line.to_owned()
+    }
 }
 
 impl Assistant {
@@ -351,57 +382,107 @@ impl Assistant {
             return;
         }
         self.loaded = true;
+        self.api = trorpad_plugin::request("api", json!({}))
+            .ok()
+            .and_then(|v| v.as_u64())
+            .unwrap_or(1) as u32;
         let state: Value = host::storage_get("state")
             .ok()
             .flatten()
             .unwrap_or(Value::Null);
         self.provider = Provider::from_name(state["provider"].as_str().unwrap_or_default());
         self.model = state["model"].as_str().unwrap_or_default().to_owned();
-        self.models = state["models"]
-            .as_array()
-            .map(|a| {
-                a.iter()
-                    .filter_map(Value::as_str)
-                    .map(str::to_owned)
-                    .collect()
-            })
-            .unwrap_or_default();
         self.file = state["file"].as_bool().unwrap_or(false);
         self.selection = state["selection"].as_bool().unwrap_or(true);
-        self.chat = state["chat"]
-            .as_array()
-            .map(|a| {
-                a.iter()
-                    .map(|m| Message {
-                        user: m["user"].as_bool().unwrap_or(false),
-                        content: m["content"].as_str().unwrap_or_default().to_owned(),
-                        shown: m["shown"].as_str().unwrap_or_default().to_owned(),
-                        note: m["note"].as_str().unwrap_or_default().to_owned(),
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+        self.counter = state["counter"].as_u64().unwrap_or(0);
+        for provider in PROVIDERS {
+            let list: Vec<String> = state["models"][provider.name()]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default();
+            self.models.push((provider, list));
+        }
+        if let Some(chats) = state["chats"].as_array() {
+            self.chats = chats
+                .iter()
+                .map(|c| Chat {
+                    id: c["id"].as_u64().unwrap_or(0),
+                    title: c["title"].as_str().unwrap_or_default().to_owned(),
+                    messages: c["messages"]
+                        .as_array()
+                        .map(|a| a.iter().map(message_from).collect())
+                        .unwrap_or_default(),
+                })
+                .collect();
+        } else if let Some(old) = state["chat"].as_array() {
+            let messages: Vec<Message> = old.iter().map(message_from).collect();
+            let title = messages
+                .first()
+                .map(|m| short(&m.shown, 40))
+                .unwrap_or_default();
+            self.chats.push(Chat {
+                id: 0,
+                title,
+                messages,
+            });
+        }
+        if self.chats.is_empty() {
+            self.chats.push(Chat::default());
+        }
+        self.current = state["current"]
+            .as_u64()
+            .map(|c| c as usize)
+            .unwrap_or(self.chats.len() - 1)
+            .min(self.chats.len() - 1);
     }
 
     fn save(&self) {
-        let chat: Vec<Value> = self
-            .chat
+        let chats: Vec<Value> = self
+            .chats
             .iter()
-            .map(
-                |m| json!({"user": m.user, "content": m.content, "shown": m.shown, "note": m.note}),
-            )
+            .filter(|c| !c.messages.is_empty())
+            .map(|c| json!({"id": c.id, "title": c.title, "messages": c.messages.iter().map(message_json).collect::<Vec<_>>()}))
+            .collect();
+        let current = self
+            .chats
+            .iter()
+            .filter(|c| !c.messages.is_empty())
+            .position(|c| c.id == self.chats[self.current].id);
+        let models: serde_json::Map<String, Value> = self
+            .models
+            .iter()
+            .map(|(p, list)| (p.name().to_owned(), json!(list)))
             .collect();
         let _ = host::storage_set(
             "state",
             &json!({
                 "provider": self.provider.name(),
                 "model": self.model,
-                "models": self.models,
+                "models": models,
                 "file": self.file,
                 "selection": self.selection,
-                "chat": chat,
+                "counter": self.counter,
+                "chats": chats,
+                "current": current,
             }),
         );
+    }
+
+    fn chat(&mut self) -> &mut Chat {
+        &mut self.chats[self.current]
+    }
+
+    fn models_of(&self, provider: Provider) -> &[String] {
+        self.models
+            .iter()
+            .find(|(p, _)| *p == provider)
+            .map(|(_, list)| list.as_slice())
+            .unwrap_or_default()
     }
 
     fn service(&self) -> Result<Service, String> {
@@ -431,14 +512,11 @@ impl Assistant {
             Provider::Other => setting("other_url"),
         };
         if base.is_empty() {
-            return Err(
-                "Укажите адрес сервиса в настройках плагина (Плагины → ИИ-ассистент → Настройки…)."
-                    .into(),
-            );
+            return Err("Укажите адрес сервиса: Плагины → ИИ-ассистент → Настройки…".into());
         }
         if !keyed && matches!(self.provider, Provider::Anthropic | Provider::OpenAi) {
             return Err(format!(
-                "Введите ключ API {} в настройках плагина (Плагины → ИИ-ассистент → Настройки…).",
+                "Нужен ключ API {}: Плагины → ИИ-ассистент → Настройки…",
                 self.provider.name()
             ));
         }
@@ -459,12 +537,21 @@ impl Assistant {
             .collect();
         host::because("Список моделей");
         let response = host::http_timeout("GET", &request.url, &headers, None, 30)?;
-        self.models = parse_models(service.provider, response.status, &response.body)?;
-        if !self.models.contains(&self.model) {
-            self.model = preferred(service.provider, &self.models);
+        let list = parse_models(service.provider, response.status, &response.body)?;
+        if !list.contains(&self.model) {
+            self.model = preferred(service.provider, &list);
+        }
+        if let Some(slot) = self.models.iter_mut().find(|(p, _)| *p == service.provider) {
+            slot.1 = list;
         }
         self.save();
         Ok(())
+    }
+
+    fn file_name(&self) -> Option<String> {
+        let info = host::info().ok()?;
+        let path = info.path?;
+        Some(path.rsplit(['/', '\\']).next().unwrap_or(&path).to_owned())
     }
 
     fn context(&self, file: bool, selection: bool) -> Result<(String, String), String> {
@@ -496,7 +583,7 @@ impl Assistant {
                 info.syntax,
                 fence(&text)
             ));
-            notes.push(format!("файл {name}"));
+            notes.push(name.clone());
         }
         if selection {
             let text = host::selected_text()?;
@@ -505,21 +592,17 @@ impl Assistant {
                     "\n\nВыделенный фрагмент из {name}:\n{}",
                     fence(&text)
                 ));
-                notes.push("выделение".to_owned());
+                notes.push(format!("выделение из {name}"));
             }
         }
-        let note = if notes.is_empty() {
-            String::new()
-        } else {
-            format!("Приложено: {}", notes.join(", "))
-        };
-        Ok((extra, note))
+        notes.dedup();
+        Ok((extra, notes.join(" · ")))
     }
 
     fn ask(&mut self, question: &str, file: bool, selection: bool) -> Result<(), String> {
         let question = question.trim();
         if question.is_empty() {
-            return Err("Напишите вопрос в поле выше.".into());
+            return Ok(());
         }
         let (extra, note) = self.context(file, selection)?;
         let service = self.service()?;
@@ -527,22 +610,25 @@ impl Assistant {
             self.fetch_models()?;
         }
         if self.model.is_empty() {
-            return Err("Выберите модель: нажмите «Модели» и выберите из списка.".into());
+            return Err("Выберите модель в списке под полем ввода.".into());
         }
-        self.chat.push(Message {
+        if self.chat().messages.is_empty() {
+            self.chat().title = short(question, 40);
+        }
+        self.chat().messages.push(Message {
             user: true,
             content: format!("{question}{extra}"),
             shown: question.to_owned(),
             note,
         });
-        let start = self.chat.len().saturating_sub(KEPT);
-        let start = if self.chat[start].user {
+        let length = self.chat().messages.len();
+        let start = length.saturating_sub(KEPT);
+        let start = if self.chat().messages[start].user {
             start
         } else {
             start + 1
         };
-        self.pending = Some(question.to_owned());
-        self.draft.clear();
+        self.busy = Some("Думаю…".into());
         self.show()?;
         let mut system = SYSTEM.to_owned();
         let instructions = host::setting::<String>("instructions").unwrap_or_default();
@@ -553,7 +639,8 @@ impl Assistant {
         let limit = host::setting::<f64>("max_tokens")
             .unwrap_or(8000.0)
             .clamp(256.0, 200_000.0) as u64;
-        let request = chat_request(&service, &self.model, &system, &self.chat[start..], limit);
+        let history = self.chat().messages[start..].to_vec();
+        let request = chat_request(&service, &self.model, &system, &history, limit);
         let headers: Vec<(&str, &str)> = request
             .headers
             .iter()
@@ -562,16 +649,14 @@ impl Assistant {
         let outcome =
             host::http_timeout("POST", &request.url, &headers, request.body.as_deref(), 600)
                 .and_then(|r| parse_chat(service.provider, r.status, &r.body));
-        self.pending = None;
+        self.busy = None;
         match outcome {
             Ok(reply) => {
                 let note = match reply.used {
-                    Some((input, output)) => {
-                        format!("{} · токенов: {input} + {output}", self.model)
-                    }
+                    Some((input, output)) => format!("{} · {input} → {output} токенов", self.model),
                     None => self.model.clone(),
                 };
-                self.chat.push(Message {
+                self.chat().messages.push(Message {
                     user: false,
                     content: reply.text.clone(),
                     shown: reply.text,
@@ -579,9 +664,7 @@ impl Assistant {
                 });
             }
             Err(e) => {
-                if let Some(asked) = self.chat.pop() {
-                    self.draft = asked.shown;
-                }
+                self.chat().messages.pop();
                 self.error = e;
             }
         }
@@ -589,95 +672,92 @@ impl Assistant {
         Ok(())
     }
 
-    fn code(&self, id: &str) -> Option<(String, String)> {
-        let mut fields = id.split(':').skip(1);
-        let message: usize = fields.next()?.parse().ok()?;
-        let part: usize = fields.next()?.parse().ok()?;
-        match parts(&self.chat.get(message)?.shown)
-            .into_iter()
-            .nth(part)?
-        {
-            Part::Code(lang, code) => Some((lang, code)),
-            Part::Text(_) => None,
+    fn options(&self) -> Vec<Value> {
+        let mut out = Vec::new();
+        for provider in PROVIDERS {
+            let list = self.models_of(provider);
+            if list.is_empty() {
+                out.push(json!({"value": format!("{}|", provider.name()), "label": "Загрузить список моделей", "group": provider.name()}));
+            }
+            for model in list {
+                out.push(json!({"value": format!("{}|{model}", provider.name()), "label": model, "group": provider.name()}));
+            }
         }
+        out
     }
 
     fn show(&self) -> Result<(), String> {
-        let names: Vec<&str> = PROVIDERS.iter().map(|p| p.name()).collect();
-        let mut models = self.models.clone();
-        if !self.model.is_empty() && !models.contains(&self.model) {
-            models.insert(0, self.model.clone());
+        if self.api < 4 {
+            return host::panel(
+                "chat",
+                ui::column(vec![ui::text(
+                    "Эта версия ИИ-ассистента работает в TrorPad 0.37 и новее. Обновите программу: Справка → Проверить обновления.",
+                )]),
+            );
         }
-        let mut items = vec![
-            ui::row(vec![
-                ui::select("provider", self.provider.name(), &names),
-                if models.is_empty() {
-                    ui::input("model_name", &self.model, "модель")
-                } else {
-                    ui::select("model", &self.model, &models)
-                },
-                ui::button("models", "Модели"),
-            ]),
-            ui::multiline("draft", &self.draft),
-            ui::row(vec![
-                ui::checkbox("file", "Текущий файл", self.file),
-                ui::checkbox("selection", "Выделение", self.selection),
-            ]),
-            ui::row(vec![
-                ui::primary("send", "Отправить"),
-                ui::button("explain", "Объяснить"),
-                ui::button("review", "Найти ошибки"),
-                ui::button("improve", "Улучшить"),
-                ui::button("new", "Новый разговор"),
-            ]),
-        ];
+        let chat = &self.chats[self.current];
+        let mut messages: Vec<Value> = chat
+            .messages
+            .iter()
+            .enumerate()
+            .map(|(i, m)| {
+                json!({
+                    "id": format!("{}-{i}", chat.id),
+                    "role": if m.user { "user" } else { "assistant" },
+                    "text": m.shown,
+                    "note": m.note,
+                })
+            })
+            .collect();
         if !self.error.is_empty() {
-            items.push(ui::text(&self.error));
+            messages.push(json!({"id": format!("err-{}-{}", chat.id, self.error.len() + chat.messages.len()), "role": "error", "text": self.error}));
         }
-        if let Some(question) = &self.pending {
-            items.push(ui::separator());
-            items.push(ui::small("Вы"));
-            items.push(ui::text(question));
-            items.push(ui::strong("Думаю…"));
+        let file = self.file_name();
+        let mut chips = Vec::new();
+        chips.push(json!({"id": "file", "label": file.clone().unwrap_or_else(|| "Текущий файл".into()), "icon": "file", "on": self.file}));
+        chips.push(json!({"id": "selection", "label": "Выделение", "icon": "selection", "on": self.selection}));
+        let history: Vec<Value> = self
+            .chats
+            .iter()
+            .enumerate()
+            .rev()
+            .filter(|(i, c)| *i != self.current && !c.messages.is_empty())
+            .map(|(_, c)| json!({"id": c.id.to_string(), "title": c.title, "note": format!("{} сообщ.", c.messages.len())}))
+            .collect();
+        let label = if self.model.is_empty() {
+            "Выберите модель".to_owned()
+        } else {
+            self.model.clone()
+        };
+        host::panel(
+            "chat",
+            json!({
+                "type": "chat",
+                "title": if chat.title.is_empty() { "Новый разговор".to_owned() } else { chat.title.clone() },
+                "messages": messages,
+                "busy": self.busy,
+                "placeholder": "Спросите о коде…",
+                "busy_placeholder": "Следующий вопрос можно написать сразу…",
+                "chips": chips,
+                "model": {"value": format!("{}|{}", self.provider.name(), self.model), "label": label, "options": self.options()},
+                "suggestions": [
+                    {"id": "explain", "label": "Объяснить выделенное"},
+                    {"id": "review", "label": "Найти ошибки"},
+                    {"id": "improve", "label": "Улучшить код"},
+                ],
+                "empty": "Спросите о коде — ассистент видит текущий файл или выделение, если включить их ниже.",
+                "history": history,
+                "agents": true,
+            }),
+        )
+    }
+
+    fn quick(&mut self, id: &str) -> Result<(), String> {
+        let prompt = quick(id).ok_or("неизвестное действие")?;
+        if host::selected_text()?.trim().is_empty() {
+            return Err("Сначала выделите код в редакторе.".into());
         }
-        let shown = self.chat.len() - usize::from(self.pending.is_some());
-        let turns: Vec<(usize, &Message)> = self.chat[..shown].iter().enumerate().collect();
-        for pair in turns.rchunks(2) {
-            items.push(ui::separator());
-            for (index, message) in pair {
-                items.push(ui::small(if message.user {
-                    "Вы"
-                } else {
-                    "Ассистент"
-                }));
-                if message.user {
-                    items.push(ui::text(&message.shown));
-                } else {
-                    for (n, part) in parts(&message.shown).into_iter().enumerate() {
-                        match part {
-                            Part::Text(text) => items.push(ui::text(&text)),
-                            Part::Code(_, code) => {
-                                items.push(ui::code(&code));
-                                items.push(ui::row(vec![
-                                    ui::button(&format!("ins:{index}:{n}"), "В редактор"),
-                                    ui::button(&format!("tab:{index}:{n}"), "Во вкладку"),
-                                ]));
-                            }
-                        }
-                    }
-                }
-                if !message.note.is_empty() {
-                    items.push(ui::small(&message.note));
-                }
-            }
-        }
-        if self.chat.is_empty() && self.pending.is_none() {
-            items.push(ui::space(8.0));
-            items.push(ui::small(
-                "Задайте вопрос о коде. Галочки добавляют к вопросу текущий файл или выделенный фрагмент. Ключи API и адреса сервисов — в «Плагины → ИИ-ассистент → Настройки…». Оплата запросов — у выбранного сервиса.",
-            ));
-        }
-        host::panel("chat", ui::column(items))
+        self.ask(prompt, false, true)
     }
 }
 
@@ -686,21 +766,17 @@ impl Plugin for Assistant {
         self.load();
         self.error.clear();
         host::show_panel("chat")?;
-        if let Some(prompt) = quick(id) {
-            if host::selected_text()?.trim().is_empty() {
-                host::notify("Сначала выделите код")?;
-                return self.show();
-            }
-            if let Err(e) = self.ask(prompt, false, true) {
-                self.error = e;
-            }
+        if quick(id).is_some()
+            && let Err(e) = self.quick(id)
+        {
+            self.error = e;
         }
         self.show()
     }
 
     fn panel_open(&mut self, _panel: &str) -> Result<(), String> {
         self.load();
-        if self.models.is_empty() && self.service().is_ok() {
+        if self.models_of(self.provider).is_empty() && self.service().is_ok() {
             let _ = self.fetch_models();
         }
         self.show()
@@ -708,72 +784,74 @@ impl Plugin for Assistant {
 
     fn panel_event(&mut self, _panel: &str, id: &str, value: &Value) -> Result<(), String> {
         self.load();
-        let text = value.as_str().unwrap_or_default().to_owned();
-        match id {
-            "draft" => {
-                self.draft = text;
-                return Ok(());
-            }
-            "model_name" => {
-                self.model = text.trim().to_owned();
-                self.save();
-                return Ok(());
-            }
-            _ => {}
-        }
+        let field = |k: &str| value[k].as_str().unwrap_or_default().to_owned();
         self.error.clear();
         let result = match id {
-            "provider" => {
-                self.provider = Provider::from_name(&text);
-                self.models.clear();
-                self.model.clear();
+            "send" => {
+                let (file, selection) = (self.file, self.selection);
+                self.ask(&field("text"), file, selection)
+            }
+            "chip" => {
+                match field("id").as_str() {
+                    "file" => self.file = !self.file,
+                    _ => self.selection = !self.selection,
+                }
                 self.save();
-                if self.service().is_ok() {
+                Ok(())
+            }
+            "model" => {
+                let chosen = field("value");
+                let (provider, model) = chosen.split_once('|').unwrap_or((&chosen, ""));
+                self.provider = Provider::from_name(provider);
+                self.model = model.to_owned();
+                self.save();
+                if self.model.is_empty() {
                     self.fetch_models()
                 } else {
                     Ok(())
                 }
             }
-            "model" => {
-                self.model = text;
-                self.save();
-                Ok(())
-            }
             "models" => self.fetch_models(),
-            "file" => {
-                self.file = value.as_bool().unwrap_or(false);
-                self.save();
-                Ok(())
-            }
-            "selection" => {
-                self.selection = value.as_bool().unwrap_or(false);
-                self.save();
-                Ok(())
-            }
-            "send" => {
-                let draft = self.draft.clone();
-                self.ask(&draft, self.file, self.selection)
-            }
-            "explain" | "review" | "improve" => match host::selected_text() {
-                Ok(text) if !text.trim().is_empty() => {
-                    self.ask(quick(id).unwrap_or_default(), false, true)
-                }
-                Ok(_) => Err("Сначала выделите код в редакторе.".into()),
-                Err(e) => Err(e),
-            },
+            "suggest" => self.quick(&field("id")),
             "new" => {
-                self.chat.clear();
-                self.save();
+                if !self.chat().messages.is_empty() {
+                    self.counter += 1;
+                    let id = self.counter;
+                    self.chats.push(Chat {
+                        id,
+                        ..Chat::default()
+                    });
+                    self.current = self.chats.len() - 1;
+                    self.chats.retain(|c| !c.messages.is_empty() || c.id == id);
+                    self.current = self.chats.iter().position(|c| c.id == id).unwrap_or(0);
+                    if self.chats.len() > 30 {
+                        self.chats.remove(0);
+                        self.current -= 1;
+                    }
+                    self.save();
+                }
                 Ok(())
             }
-            other if other.starts_with("ins:") => match self.code(other) {
-                Some((_, code)) => host::replace_selection(&code),
-                None => Ok(()),
-            },
-            other if other.starts_with("tab:") => match self.code(other) {
-                Some((lang, code)) => host::open_tab(&format!("ответ.{}", extension(&lang)), &code),
-                None => Ok(()),
-            },
+            "history" => {
+                let wanted: u64 = field("id").parse().unwrap_or(u64::MAX);
+                if let Some(index) = self.chats.iter().position(|c| c.id == wanted) {
+                    if self.chat().messages.is_empty() {
+                        self.chats.remove(self.current);
+                    }
+                    self.current = self
+                        .chats
+                        .iter()
+                        .position(|c| c.id == wanted)
+                        .unwrap_or(index);
+                    self.save();
+                }
+                Ok(())
+            }
+            "insert" => host::replace_selection(&field("code")),
+            "tab" => host::open_tab(
+                &format!("ответ.{}", extension(&field("lang"))),
+                &field("code"),
+            ),
             _ => Ok(()),
         };
         if let Err(e) = result {
