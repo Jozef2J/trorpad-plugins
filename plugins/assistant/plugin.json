@@ -1,7 +1,7 @@
 {
   "id": "assistant",
   "name": "ИИ-ассистент",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Chat with Claude (Anthropic), OpenAI, Ollama or any OpenAI-compatible service (DeepSeek, Qwen, LM Studio…) about the open file or selection. Code from answers goes into the editor with one click. Needs your own API key; Ollama works without one.",
   "description_ru": "Чат с Claude (Anthropic), OpenAI, Ollama или любым сервисом, совместимым с OpenAI (DeepSeek, Qwen, LM Studio…), о текущем файле или выделении. Код из ответа — в редактор одной кнопкой. Нужен свой ключ API; для Ollama ключ не нужен.",
   "author": "Jozef2J",
@@ -96,5 +96,20 @@
       "section": "Ответы",
       "hint": "Отвечай по-русски, код без комментариев…"
     }
-  ]
+  ],
+  "en": {
+    "ИИ-ассистент": "AI assistant",
+    "Открыть чат": "Open chat",
+    "Объяснить выделенное": "Explain the selection",
+    "Найти ошибки в выделенном": "Find bugs in the selection",
+    "Улучшить выделенное": "Improve the selection",
+    "Ключ API": "API key",
+    "Адрес": "Address",
+    "Другой сервис, совместимый с OpenAI": "Another OpenAI-compatible service",
+    "Наибольшая длина ответа": "Maximum answer length",
+    "Ответы": "Answers",
+    "токенов": "tokens",
+    "Дополнительные указания ассистенту": "Extra instructions for the assistant",
+    "Отвечай по-русски, код без комментариев…": "Answer in English, code without comments…"
+  }
 }
