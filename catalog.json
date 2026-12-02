@@ -4,9 +4,9 @@
     {
       "id": "git",
       "name": "Git",
-      "version": "1.1.0",
-      "download": "https://github.com/Jozef2J/trorpad-plugins/releases/download/git-v1.1.0/git-1.1.0.zip",
-      "sha256": "23a6f473b994397b1e23f4f5666f720ab57cf61735fb463a14f1bf093987aa26",
+      "version": "1.2.0",
+      "download": "https://github.com/Jozef2J/trorpad-plugins/releases/download/git-v1.2.0/git-1.2.0.zip",
+      "sha256": "64378a18ac84408aaa014b8f11de13868550fbd9f368bcd63425710a10c59511",
       "permissions": [
         "git",
         "network"
@@ -24,9 +24,9 @@
     {
       "id": "assistant",
       "name": "ИИ-ассистент",
-      "version": "1.2.0",
-      "download": "https://github.com/Jozef2J/trorpad-plugins/releases/download/assistant-v1.2.0/assistant-1.2.0.zip",
-      "sha256": "f24629c84d79555bca1423b891807c4cd10be8904467147420a4dad5120d64e2",
+      "version": "1.3.0",
+      "download": "https://github.com/Jozef2J/trorpad-plugins/releases/download/assistant-v1.3.0/assistant-1.3.0.zip",
+      "sha256": "7cd11268b9e14627fd8e101b2e1055481bcd735ae11b52c226a2e1b8d75b5019",
       "permissions": [
         "network"
       ],
