@@ -4,19 +4,20 @@
     {
       "id": "git",
       "name": "Git",
-      "version": "1.2.0",
-      "download": "https://github.com/Jozef2J/trorpad-plugins/releases/download/git-v1.2.0/git-1.2.0.zip",
-      "sha256": "64378a18ac84408aaa014b8f11de13868550fbd9f368bcd63425710a10c59511",
+      "version": "2.0.0",
+      "download": "https://github.com/Jozef2J/trorpad-plugins/releases/download/git-v2.0.0/git-2.0.0.zip",
+      "sha256": "6ee2a9d034351768c8f035aa9f2f716db4144157dcf0f7879b29ed18a2a541fc",
       "permissions": [
         "git",
         "network"
       ],
       "domains": [
         "api.github.com",
+        "github.com",
         "gitlab.com"
       ],
-      "description": "Git panel: changes, commits, branches, pull and push, marks of changed lines, pull and merge requests on GitHub and GitLab. Needs Git installed.",
-      "description_ru": "Панель Git: изменения, коммиты, ветки, получение и отправка, отметки изменённых строк, запросы на слияние GitHub и GitLab. Нужен установленный Git.",
+      "description": "Git and GitHub/GitLab by token: your repositories, clone in one click, pull requests, issues and builds, editing files right on GitHub without a copy, plus changes, commits, branches and marks of changed lines. Needs TrorPad 0.51 or newer.",
+      "description_ru": "Git и GitHub/GitLab по токену: ваши репозитории, копия в один клик, запросы на слияние, задачи и сборки, правка файлов прямо на GitHub без копии, а также изменения, коммиты, ветки и отметки изменённых строк. Нужен TrorPad 0.51 или новее.",
       "author": "Jozef2J",
       "homepage": "https://github.com/Jozef2J/trorpad-plugins/tree/main/plugins/git",
       "reviewed": true
