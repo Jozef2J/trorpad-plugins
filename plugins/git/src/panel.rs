@@ -696,7 +696,7 @@ impl Panel {
                     })
                     .collect();
                 json!({
-                    "action": {"id": "refresh", "label": "Обновить"},
+                    "action": {"id": "refresh", "label": "Обновить", "primary": false},
                     "empty": "Сборок пока не было",
                     "cards": cards,
                 })
