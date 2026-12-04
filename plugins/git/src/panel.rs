@@ -1601,7 +1601,7 @@ impl Plugin for Panel {
     fn panel_open(&mut self, _panel: &str) -> Result<(), String> {
         self.open = true;
         self.notice.clear();
-        if self.screen != Screen::Remote && self.screen != Screen::Repos {
+        if self.screen != Screen::Remote {
             self.start();
         }
         let _ = self.show();
