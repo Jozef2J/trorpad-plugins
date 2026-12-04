@@ -132,7 +132,11 @@ pub fn pulls(site: &Site, repo: &Repo, closed: bool) -> Result<Vec<Pull>, String
 pub fn checks(site: &Site, repo: &Repo, sha: &str) -> Result<Vec<(String, String)>, String> {
     let runs = site.json(
         "GET",
-        &format!("{}/repos/{}/commits/{sha}/check-runs?per_page=30", site.api(), repo.id),
+        &format!(
+            "{}/repos/{}/commits/{sha}/check-runs?per_page=30",
+            site.api(),
+            repo.id
+        ),
         None,
     )?;
     Ok(runs["check_runs"]
@@ -154,9 +158,13 @@ pub fn detail(site: &Site, repo: &Repo, number: u64) -> Result<String, String> {
     let api = site.api();
     match site.kind {
         Kind::GitHub => {
-            let full = site.json("GET", &format!("{api}/repos/{}/pulls/{number}", repo.id), None)?;
-            let comments =
-                full["comments"].as_u64().unwrap_or(0) + full["review_comments"].as_u64().unwrap_or(0);
+            let full = site.json(
+                "GET",
+                &format!("{api}/repos/{}/pulls/{number}", repo.id),
+                None,
+            )?;
+            let comments = full["comments"].as_u64().unwrap_or(0)
+                + full["review_comments"].as_u64().unwrap_or(0);
             Ok(format!(
                 "Файлов: {} · +{} −{} · комментариев: {comments}",
                 full["changed_files"].as_u64().unwrap_or(0),
@@ -191,7 +199,10 @@ pub fn diff(site: &Site, repo: &Repo, number: u64) -> Result<String, String> {
         Kind::GitLab => {
             let full = site.json(
                 "GET",
-                &format!("{api}/projects/{}/merge_requests/{number}/changes", repo.project),
+                &format!(
+                    "{api}/projects/{}/merge_requests/{number}/changes",
+                    repo.project
+                ),
                 None,
             )?;
             let mut text = String::new();
@@ -230,12 +241,7 @@ pub fn merge(site: &Site, repo: &Repo, pull: &Pull) -> Result<(), String> {
     .map(|_| ())
 }
 
-pub fn create_pull(
-    site: &Site,
-    repo: &Repo,
-    title: &str,
-    head: &str,
-) -> Result<u64, String> {
+pub fn create_pull(site: &Site, repo: &Repo, title: &str, head: &str) -> Result<u64, String> {
     let api = site.api();
     match site.kind {
         Kind::GitHub => {
@@ -356,7 +362,11 @@ fn issue(
         number: format!("#{number}"),
         title,
         meta: meta.join(" · "),
-        state: if closed { "accent".into() } else { String::new() },
+        state: if closed {
+            "accent".into()
+        } else {
+            String::new()
+        },
         date: date(updated),
         body,
         url,
@@ -466,7 +476,9 @@ pub fn new_repo(site: &Site, name: &str) -> Result<String, String> {
             .json(
                 "POST",
                 &format!("{api}/projects"),
-                Some(&json!({"name": name, "visibility": "private", "initialize_with_readme": true})),
+                Some(
+                    &json!({"name": name, "visibility": "private", "initialize_with_readme": true}),
+                ),
             )
             .map(|v| s(&v["path_with_namespace"])),
     }

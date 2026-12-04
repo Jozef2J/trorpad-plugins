@@ -128,7 +128,10 @@ fn site_of(kind: Kind) -> Site {
 }
 
 fn local_paths() -> BTreeMap<String, String> {
-    host::storage_get("local").ok().flatten().unwrap_or_default()
+    host::storage_get("local")
+        .ok()
+        .flatten()
+        .unwrap_or_default()
 }
 
 fn remember_local(id: &str, path: &str) {
@@ -314,7 +317,11 @@ impl Panel {
                 .map(|v| v.trim().trim_start_matches("git version ").to_owned())
                 .unwrap_or_default();
         }
-        let kind = match host::storage_get::<String>("kind").ok().flatten().as_deref() {
+        let kind = match host::storage_get::<String>("kind")
+            .ok()
+            .flatten()
+            .as_deref()
+        {
             Some("GitLab") => Kind::GitLab,
             _ => Kind::GitHub,
         };
@@ -365,10 +372,18 @@ impl Panel {
             .into_iter()
             .flat_map(|m| match m {
                 Mark::Added(start, count) => (start..start + count)
-                    .map(|l| host::Decoration::gutter(l).color("#3fb950").message("Добавлено"))
+                    .map(|l| {
+                        host::Decoration::gutter(l)
+                            .color("#3fb950")
+                            .message("Добавлено")
+                    })
                     .collect::<Vec<_>>(),
                 Mark::Changed(start, count) => (start..start + count)
-                    .map(|l| host::Decoration::gutter(l).color("#d29922").message("Изменено"))
+                    .map(|l| {
+                        host::Decoration::gutter(l)
+                            .color("#d29922")
+                            .message("Изменено")
+                    })
                     .collect(),
                 Mark::Removed(line, count) => vec![
                     host::Decoration::gutter(line)
@@ -454,7 +469,11 @@ impl Panel {
                 _ => true,
             })
             .collect();
-        let on_disk = self.repos.iter().filter(|r| local.contains_key(&r.id)).count();
+        let on_disk = self
+            .repos
+            .iter()
+            .filter(|r| local.contains_key(&r.id))
+            .count();
         let items: Vec<Value> = shown
             .iter()
             .map(|r| {
@@ -489,7 +508,11 @@ impl Panel {
         let dir = host::setting::<String>("repos_dir")
             .ok()
             .filter(|d| !d.trim().is_empty())
-            .or_else(|| call("clone_dir", json!({})).ok().and_then(|v| v.as_str().map(str::to_owned)))
+            .or_else(|| {
+                call("clone_dir", json!({}))
+                    .ok()
+                    .and_then(|v| v.as_str().map(str::to_owned))
+            })
             .unwrap_or_default();
         let name = self.site.kind.name();
         json!({
@@ -592,7 +615,11 @@ impl Panel {
                             })
                             .collect();
                         let meta = if p.detail.is_empty() {
-                            if p.draft { "черновик".to_owned() } else { p.branch.clone() }
+                            if p.draft {
+                                "черновик".to_owned()
+                            } else {
+                                p.branch.clone()
+                            }
                         } else {
                             p.detail.clone()
                         };
@@ -805,7 +832,13 @@ impl Panel {
     fn act(&mut self, result: Result<(), String>) -> Result<(), String> {
         self.busy.clear();
         if let Err(e) = result {
-            self.notice = e.lines().next().unwrap_or_default().chars().take(300).collect();
+            self.notice = e
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .chars()
+                .take(300)
+                .collect();
         }
         if self.screen == Screen::Repo {
             self.refresh_local();
@@ -874,7 +907,10 @@ impl Panel {
         if self.status.upstream {
             self.run("отправить коммиты на сервер", &["push"])
         } else {
-            self.run("отправить новую ветку на сервер", &["push", "-u", "origin", &branch])
+            self.run(
+                "отправить новую ветку на сервер",
+                &["push", "-u", "origin", &branch],
+            )
         }
     }
 
@@ -887,7 +923,13 @@ impl Panel {
         let mut text = git(&args)?;
         if text.trim().is_empty() {
             text = git(&["diff", "--no-color", "--no-index", "--", "/dev/null", path])
-                .or_else(|e| if e.is_empty() { Ok(String::new()) } else { Err(e) })
+                .or_else(|e| {
+                    if e.is_empty() {
+                        Ok(String::new())
+                    } else {
+                        Err(e)
+                    }
+                })
                 .unwrap_or_default();
         }
         let name = path.rsplit('/').next().unwrap_or(path);
@@ -967,7 +1009,11 @@ impl Panel {
             self.screen = Screen::Remote;
             return Ok(());
         }
-        let branch = if repo.branch.is_empty() { "main".to_owned() } else { repo.branch.clone() };
+        let branch = if repo.branch.is_empty() {
+            "main".to_owned()
+        } else {
+            repo.branch.clone()
+        };
         self.edit = Some(Edit {
             site: self.site.clone(),
             repo,
@@ -1005,12 +1051,17 @@ impl Panel {
         let text = match edit.queue.get(path) {
             Some(text) => text.clone(),
             None => {
-                let (site, repo, branch) = (edit.site.clone(), edit.repo.clone(), edit.branch.clone());
+                let (site, repo, branch) =
+                    (edit.site.clone(), edit.repo.clone(), edit.branch.clone());
                 self.working(&format!("Открываю {name}…"));
                 forge::read(&site, &repo, &branch, path)?
             }
         };
-        call("open_doc", json!({"uri": uri, "name": name, "label": label, "text": text})).map(|_| ())
+        call(
+            "open_doc",
+            json!({"uri": uri, "name": name, "label": label, "text": text}),
+        )
+        .map(|_| ())
     }
 
     fn send_edits(&mut self, message: &str, target: usize) -> Result<(), String> {
@@ -1028,7 +1079,11 @@ impl Panel {
             .queue
             .iter()
             .map(|(path, text)| {
-                let mode = edit.modes.get(path).cloned().unwrap_or_else(|| "100644".into());
+                let mode = edit
+                    .modes
+                    .get(path)
+                    .cloned()
+                    .unwrap_or_else(|| "100644".into());
                 (path.clone(), mode, text.clone())
             })
             .collect();
@@ -1052,12 +1107,20 @@ impl Panel {
     fn connect_event(&mut self, id: &str, value: &Value) -> Result<(), String> {
         match id {
             "forge" => {
-                self.choice = if value["index"].as_u64() == Some(1) { Kind::GitLab } else { Kind::GitHub };
+                self.choice = if value["index"].as_u64() == Some(1) {
+                    Kind::GitLab
+                } else {
+                    Kind::GitHub
+                };
                 self.notice.clear();
                 Ok(())
             }
             "address" => {
-                let address = value["value"].as_str().unwrap_or_default().trim().to_owned();
+                let address = value["value"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .trim()
+                    .to_owned();
                 host::storage_set("gitlab_url", &address)
             }
             "connected" => {
@@ -1165,7 +1228,9 @@ impl Panel {
                 if let Some(edit) = self.edit.as_mut() {
                     edit.queue.clear();
                 }
-                self.notice = "Правки отменены. Открытые вкладки остались — закройте их без сохранения.".into();
+                self.notice =
+                    "Правки отменены. Открытые вкладки остались — закройте их без сохранения."
+                        .into();
                 Ok(())
             }
             _ => Ok(()),
@@ -1218,11 +1283,16 @@ impl Panel {
                 let card = field("card");
                 match (self.tab.as_str(), field("id").as_str()) {
                     ("pulls", "merge") => {
-                        let Some(index) = self.pulls.iter().position(|p| p.number.to_string() == card) else {
+                        let Some(index) =
+                            self.pulls.iter().position(|p| p.number.to_string() == card)
+                        else {
                             return Some(Ok(()));
                         };
                         let pull = &self.pulls[index];
-                        let title = format!("Слить #{} «{}» ({} → {})?", pull.number, pull.title, pull.branch, pull.base);
+                        let title = format!(
+                            "Слить #{} «{}» ({} → {})?",
+                            pull.number, pull.title, pull.branch, pull.base
+                        );
                         self.pending_merge = Some(index);
                         return Some(host::pick("merge", &title, &["Слить", "Отмена"]));
                     }
@@ -1234,7 +1304,12 @@ impl Panel {
                         );
                     }
                     ("pulls", "checkout") => {
-                        let Some(pull) = self.pulls.iter().find(|p| p.number.to_string() == card).cloned() else {
+                        let Some(pull) = self
+                            .pulls
+                            .iter()
+                            .find(|p| p.number.to_string() == card)
+                            .cloned()
+                        else {
                             return Some(Ok(()));
                         };
                         let local = self.branches.contains(&pull.branch);
@@ -1242,12 +1317,21 @@ impl Panel {
                         let fetched = if local {
                             Ok(())
                         } else {
-                            self.run("получить ветку запроса с сервера", &["fetch", "origin", &pull.branch])
+                            self.run(
+                                "получить ветку запроса с сервера",
+                                &["fetch", "origin", &pull.branch],
+                            )
                         };
-                        fetched.and_then(|()| self.run("переключиться на ветку запроса", &["switch", &pull.branch]))
+                        fetched.and_then(|()| {
+                            self.run("переключиться на ветку запроса", &["switch", &pull.branch])
+                        })
                     }
                     ("pulls", "web") => {
-                        let url = self.pulls.iter().find(|p| p.number.to_string() == card).map(|p| p.url.clone());
+                        let url = self
+                            .pulls
+                            .iter()
+                            .find(|p| p.number.to_string() == card)
+                            .map(|p| p.url.clone());
                         call("open_url", json!({"url": url})).map(|_| ())
                     }
                     ("issues", "close") | ("issues", "reopen") => {
@@ -1262,7 +1346,11 @@ impl Panel {
                         })
                     }
                     (_, "web") => {
-                        let list = if self.tab == "issues" { &self.issues } else { &self.runs };
+                        let list = if self.tab == "issues" {
+                            &self.issues
+                        } else {
+                            &self.runs
+                        };
                         let url = list.iter().find(|i| i.id == card).map(|i| i.url.clone());
                         call("open_url", json!({"url": url})).map(|_| ())
                     }
@@ -1315,9 +1403,15 @@ impl Panel {
                 }
                 "fetch" => {
                     self.working("pull");
-                    self.run("получить сведения с сервера", &["fetch", "--all", "--prune"])
+                    self.run(
+                        "получить сведения с сервера",
+                        &["fetch", "--all", "--prune"],
+                    )
                 }
-                "stash" => self.run("спрятать незафиксированные изменения", &["stash", "push", "-u"]),
+                "stash" => self.run(
+                    "спрятать незафиксированные изменения",
+                    &["stash", "push", "-u"],
+                ),
                 "stash_pop" => self.run("вернуть спрятанные изменения", &["stash", "pop"]),
                 "new_branch" => host::prompt("new_branch", "Новая ветка", ""),
                 _ => Ok(()),
@@ -1332,7 +1426,10 @@ impl Panel {
                     .iter()
                     .any(|c| c.path == path && c.code == 'U');
                 if untracked {
-                    self.run("удалить новый файл, он не сохранён в Git", &["clean", "-f", "--", &path])
+                    self.run(
+                        "удалить новый файл, он не сохранён в Git",
+                        &["clean", "-f", "--", &path],
+                    )
                 } else {
                     self.run(
                         "вернуть файл к последней сохранённой версии, правки будут потеряны",
@@ -1399,7 +1496,11 @@ impl Plugin for Panel {
                 self.refresh_local();
                 let mut items = self.branches.clone();
                 items.push("Новая ветка…".into());
-                return host::pick("switch", &format!("Ветка (сейчас {})", self.status.branch), &items);
+                return host::pick(
+                    "switch",
+                    &format!("Ветка (сейчас {})", self.status.branch),
+                    &items,
+                );
             }
             "folder" => {
                 self.notice.clear();
@@ -1446,7 +1547,11 @@ impl Plugin for Panel {
                     text.push_str(&format!("+{l}\n"));
                 }
                 let title = if hunk.new.is_empty() {
-                    format!("Удалено строк: {} (было с {} строки)", hunk.old.len(), hunk.old_start)
+                    format!(
+                        "Удалено строк: {} (было с {} строки)",
+                        hunk.old.len(),
+                        hunk.old_start
+                    )
                 } else if hunk.old.is_empty() {
                     format!("Добавлено строк: {}", hunk.new.len())
                 } else if hunk.new.len() == 1 {
@@ -1537,15 +1642,18 @@ impl Plugin for Panel {
                 _ => Ok(()),
             },
             "new_pull" if !value.is_empty() => match self.local() {
-                Some((site, repo)) => {
-                    pages::create_pull(&site, &repo, &value, &self.status.branch).map(|number| {
+                Some((site, repo)) => pages::create_pull(&site, &repo, &value, &self.status.branch)
+                    .map(|number| {
                         self.notice = format!("Создан запрос #{number}");
-                        self.tab = if self.tabs_shown() { "pulls".into() } else { self.tab.clone() };
+                        self.tab = if self.tabs_shown() {
+                            "pulls".into()
+                        } else {
+                            self.tab.clone()
+                        };
                         self.closed = false;
                         self.card = number.to_string();
                         self.refresh_pages();
-                    })
-                }
+                    }),
                 None => Err("нет репозитория GitHub или GitLab".into()),
             },
             "new_issue" if !value.is_empty() => match self.local() {

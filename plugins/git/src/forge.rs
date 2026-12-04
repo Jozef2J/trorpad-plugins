@@ -88,7 +88,8 @@ impl Site {
         let text = body.map(Value::to_string);
         let response = host::http_timeout(method, url, &headers, text.as_deref(), 90)?;
         if response.status >= 400 {
-            let value: Value = trorpad_plugin::serde_json::from_str(&response.body).unwrap_or(Value::Null);
+            let value: Value =
+                trorpad_plugin::serde_json::from_str(&response.body).unwrap_or(Value::Null);
             let message = value
                 .get("message")
                 .or_else(|| value.get("error"))
@@ -218,41 +219,82 @@ pub fn gitlab_repo(node: &Value) -> Repo {
     }
 }
 
+fn graphql_repos(site: &Site) -> Result<(String, Vec<Repo>), String> {
+    let mut out = Vec::new();
+    let mut login = String::new();
+    let mut after = Value::Null;
+    for _ in 0..5 {
+        let reply = site.json(
+            "POST",
+            &format!("{}/graphql", site.api()),
+            Some(&json!({"query": QUERY, "variables": {"after": after}})),
+        )?;
+        if reply["data"].is_null() {
+            let message = reply["errors"][0]["message"]
+                .as_str()
+                .unwrap_or("не удалось получить список репозиториев");
+            return Err(message.to_owned());
+        }
+        let viewer = &reply["data"]["viewer"];
+        login = viewer["login"].as_str().unwrap_or_default().to_owned();
+        let list = &viewer["repositories"];
+        out.extend(
+            list["nodes"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(github_repo),
+        );
+        if !list["pageInfo"]["hasNextPage"].as_bool().unwrap_or(false) {
+            break;
+        }
+        after = list["pageInfo"]["endCursor"].clone();
+    }
+    Ok((login, out))
+}
+
+fn rest_repos(site: &Site) -> Result<(String, Vec<Repo>), String> {
+    let login = site.whoami()?;
+    let mut out = Vec::new();
+    for page in 1..=5 {
+        let list = site.json(
+            "GET",
+            &format!(
+                "{}/user/repos?per_page=100&sort=pushed&page={page}&affiliation=owner,collaborator,organization_member",
+                site.api()
+            ),
+            None,
+        )?;
+        let items = list.as_array().cloned().unwrap_or_default();
+        for item in &items {
+            let s = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+            let id = s(&item["full_name"]);
+            out.push(Repo {
+                name: s(&item["name"]),
+                owner: s(&item["owner"]["login"]),
+                private: item["private"].as_bool().unwrap_or(false),
+                language: s(&item["language"]),
+                pulls: None,
+                issues: None,
+                build: String::new(),
+                updated: date(item["pushed_at"].as_str().unwrap_or_default()),
+                description: s(&item["description"]),
+                branch: s(&item["default_branch"]),
+                web: s(&item["html_url"]),
+                project: id.clone(),
+                id,
+            });
+        }
+        if items.len() < 100 {
+            break;
+        }
+    }
+    Ok((login, out))
+}
+
 pub fn repos(site: &Site) -> Result<(String, Vec<Repo>), String> {
     match site.kind {
-        Kind::GitHub => {
-            let mut out = Vec::new();
-            let mut login = String::new();
-            let mut after = Value::Null;
-            for _ in 0..5 {
-                let reply = site.json(
-                    "POST",
-                    &format!("{}/graphql", site.api()),
-                    Some(&json!({"query": QUERY, "variables": {"after": after}})),
-                )?;
-                if reply["data"].is_null() {
-                    let message = reply["errors"][0]["message"]
-                        .as_str()
-                        .unwrap_or("не удалось получить список репозиториев");
-                    return Err(message.to_owned());
-                }
-                let viewer = &reply["data"]["viewer"];
-                login = viewer["login"].as_str().unwrap_or_default().to_owned();
-                let list = &viewer["repositories"];
-                out.extend(
-                    list["nodes"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .map(github_repo),
-                );
-                if !list["pageInfo"]["hasNextPage"].as_bool().unwrap_or(false) {
-                    break;
-                }
-                after = list["pageInfo"]["endCursor"].clone();
-            }
-            Ok((login, out))
-        }
+        Kind::GitHub => graphql_repos(site).or_else(|_| rest_repos(site)),
         Kind::GitLab => {
             let login = site.whoami()?;
             let mut out = Vec::new();
@@ -504,7 +546,10 @@ pub fn send(
                 &format!("{api}/repos/{}/git/commits/{parent}", repo.id),
                 None,
             )?;
-            let base_tree = commit["tree"]["sha"].as_str().unwrap_or_default().to_owned();
+            let base_tree = commit["tree"]["sha"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned();
             let entries: Vec<Value> = files
                 .iter()
                 .map(|(path, mode, text)| {
@@ -569,7 +614,8 @@ pub fn send(
             let mut branch = target.clone();
             let mut attempt = 1;
             loop {
-                let mut body = json!({"branch": branch, "commit_message": message, "actions": actions});
+                let mut body =
+                    json!({"branch": branch, "commit_message": message, "actions": actions});
                 if new_branch {
                     body["start_branch"] = json!(base);
                 }
@@ -626,7 +672,10 @@ mod tests {
         assert_eq!(repo.build, "ok");
         assert_eq!(repo.updated, "04.12.2026");
         assert_eq!(repo.branch, "main");
-        assert_eq!(repo.clone_url(&Site::github()), "https://github.com/Jozef2J/tror.git");
+        assert_eq!(
+            repo.clone_url(&Site::github()),
+            "https://github.com/Jozef2J/tror.git"
+        );
     }
 
     #[test]
@@ -639,27 +688,48 @@ mod tests {
         assert!(repo.private);
         let site = Site::gitlab("gitlab.firma.ru/");
         assert_eq!(site.api(), "https://gitlab.firma.ru/api/v4");
-        assert_eq!(repo.clone_url(&site), "https://gitlab.firma.ru/web/shop.git");
+        assert_eq!(
+            repo.clone_url(&site),
+            "https://gitlab.firma.ru/web/shop.git"
+        );
     }
 
     #[test]
     fn paths_sort_folders_first_and_encode() {
-        let mut paths: Vec<String> = ["README.md", "src/main.rs", "src/app/mod.rs", "Cargo.toml", "docs/index.html"]
-            .iter()
-            .map(|s| (*s).to_owned())
-            .collect();
+        let mut paths: Vec<String> = [
+            "README.md",
+            "src/main.rs",
+            "src/app/mod.rs",
+            "Cargo.toml",
+            "docs/index.html",
+        ]
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect();
         sort_paths(&mut paths);
         assert_eq!(
             paths,
-            ["docs/index.html", "src/app/mod.rs", "src/main.rs", "Cargo.toml", "README.md"]
+            [
+                "docs/index.html",
+                "src/app/mod.rs",
+                "src/main.rs",
+                "Cargo.toml",
+                "README.md"
+            ]
         );
-        assert_eq!(encode("docs/Мой файл.md"), "docs/%D0%9C%D0%BE%D0%B9%20%D1%84%D0%B0%D0%B9%D0%BB.md");
+        assert_eq!(
+            encode("docs/Мой файл.md"),
+            "docs/%D0%9C%D0%BE%D0%B9%20%D1%84%D0%B0%D0%B9%D0%BB.md"
+        );
         assert_eq!(encode_all("a/b c"), "a%2Fb%20c");
     }
 
     #[test]
     fn branch_names_from_messages() {
-        assert_eq!(slug("Обновил описание установки"), "obnovil-opisanie-ustanovki");
+        assert_eq!(
+            slug("Обновил описание установки"),
+            "obnovil-opisanie-ustanovki"
+        );
         assert_eq!(slug("Fix: FTP links!"), "fix-ftp-links");
         assert_eq!(slug("!!!"), "edit");
         assert_eq!(rollup("SUCCESS"), "ok");
