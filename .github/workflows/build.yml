@@ -29,6 +29,13 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo test --locked --workspace
       - run: cargo build --locked --release --workspace --target wasm32-unknown-unknown
+      - name: Keep the built plugins of a pull request
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: plugins
+          path: target/wasm32-unknown-unknown/release/*.wasm
+          retention-days: 7
       - name: Check the catalog
         if: github.event_name != 'push'
         run: python3 tools/catalog.py check

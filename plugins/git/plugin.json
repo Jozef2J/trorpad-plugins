@@ -1,9 +1,9 @@
 {
   "id": "git",
   "name": "Git",
-  "version": "1.2.0",
-  "description": "Git panel: changes, commits, branches, pull and push, marks of changed lines, pull and merge requests on GitHub and GitLab. Needs Git installed.",
-  "description_ru": "Панель Git: изменения, коммиты, ветки, получение и отправка, отметки изменённых строк, запросы на слияние GitHub и GitLab. Нужен установленный Git.",
+  "version": "2.0.0",
+  "description": "Git and GitHub/GitLab by token: your repositories, clone in one click, pull requests, issues and builds, editing files right on GitHub without a copy, plus changes, commits, branches and marks of changed lines. Needs TrorPad 0.51 or newer.",
+  "description_ru": "Git и GitHub/GitLab по токену: ваши репозитории, копия в один клик, запросы на слияние, задачи и сборки, правка файлов прямо на GitHub без копии, а также изменения, коммиты, ветки и отметки изменённых строк. Нужен TrorPad 0.51 или новее.",
   "author": "Jozef2J",
   "wasm": "plugin.wasm",
   "permissions": [
@@ -12,6 +12,7 @@
   ],
   "domains": [
     "api.github.com",
+    "github.com",
     "gitlab.com"
   ],
   "events": [
@@ -51,6 +52,13 @@
       "default": "https://gitlab.com"
     },
     {
+      "key": "repos_dir",
+      "title": "Папка для копий репозиториев",
+      "type": "text",
+      "default": "",
+      "hint": "Пусто — Документы/TrorPad/repos"
+    },
+    {
       "key": "gutter",
       "title": "Отмечать изменённые строки",
       "type": "bool",
@@ -62,6 +70,8 @@
     "Токен GitHub": "GitHub token",
     "Токен GitLab": "GitLab token",
     "Адрес GitLab": "GitLab address",
-    "Отмечать изменённые строки": "Mark changed lines"
+    "Отмечать изменённые строки": "Mark changed lines",
+    "Папка для копий репозиториев": "Folder for repository copies",
+    "Пусто — Документы/TrorPad/repos": "Empty means Documents/TrorPad/repos"
   }
 }
