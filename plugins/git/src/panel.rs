@@ -775,6 +775,9 @@ impl Panel {
             "notice": self.notice,
         });
         let any_token = has_token(Kind::GitHub) || has_token(Kind::GitLab);
+        if !any_token && let Some(menu) = spec["menu"].as_array_mut() {
+            menu.push(json!({"id": "connect", "label": "Подключить GitHub или GitLab по токену…"}));
+        }
         if let Some((site, repo)) = self.local() {
             spec["repo"] = json!({
                 "name": repo.id,
@@ -1414,6 +1417,11 @@ impl Panel {
                 ),
                 "stash_pop" => self.run("вернуть спрятанные изменения", &["stash", "pop"]),
                 "new_branch" => host::prompt("new_branch", "Новая ветка", ""),
+                "connect" => {
+                    self.choice = self.local().map_or(Kind::GitHub, |(site, _)| site.kind);
+                    self.screen = Screen::Connect;
+                    Ok(())
+                }
                 _ => Ok(()),
             },
             "commit" => self.commit(&field("message"), &field("action")),
