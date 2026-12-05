@@ -27,6 +27,7 @@ impl Kind {
 pub struct Site {
     pub kind: Kind,
     pub web: String,
+    pub secret: String,
 }
 
 impl Site {
@@ -34,6 +35,7 @@ impl Site {
         Self {
             kind: Kind::GitHub,
             web: "https://github.com".into(),
+            secret: Kind::GitHub.secret().into(),
         }
     }
 
@@ -49,6 +51,7 @@ impl Site {
         Self {
             kind: Kind::GitLab,
             web,
+            secret: Kind::GitLab.secret().into(),
         }
     }
 
@@ -64,7 +67,16 @@ impl Site {
             Kind::GitHub => "x-access-token",
             Kind::GitLab => "oauth2",
         };
-        json!({"url": self.web, "user": user, "secret": self.kind.secret()})
+        json!({"url": self.web, "user": user, "secret": self.secret})
+    }
+
+    pub fn with_secret(mut self, slot: &str) -> Self {
+        self.secret = slot.to_owned();
+        self
+    }
+
+    pub fn stored(&self) -> bool {
+        host::setting::<bool>(&self.secret).unwrap_or(false)
     }
 
     pub fn call(
@@ -74,13 +86,16 @@ impl Site {
         body: Option<&Value>,
         accept: &str,
     ) -> Result<String, String> {
-        let auth = match self.kind {
-            Kind::GitHub => ("Authorization", "Bearer {secret:github_token}"),
-            Kind::GitLab => ("PRIVATE-TOKEN", "{secret:gitlab_token}"),
+        let (auth_name, auth_value) = match self.kind {
+            Kind::GitHub => (
+                "Authorization",
+                format!("Bearer {{secret:{}}}", self.secret),
+            ),
+            Kind::GitLab => ("PRIVATE-TOKEN", format!("{{secret:{}}}", self.secret)),
         };
         let mut headers = vec![("Accept", accept), ("Content-Type", "application/json")];
-        if host::setting::<bool>(self.kind.secret()).unwrap_or(false) {
-            headers.push(auth);
+        if self.stored() {
+            headers.push((auth_name, auth_value.as_str()));
         }
         if self.kind == Kind::GitHub {
             headers.push(("X-GitHub-Api-Version", "2022-11-28"));
