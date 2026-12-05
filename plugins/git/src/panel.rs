@@ -52,6 +52,7 @@ pub struct Panel {
     commits: u64,
     api: u32,
     pending_merge: Option<usize>,
+    pending_remove: Option<String>,
     screen: Screen,
     site: Site,
     choice: Kind,
@@ -117,19 +118,22 @@ impl Account {
     }
 
     fn title(&self) -> String {
+        if self.login.is_empty() {
+            self.place()
+        } else {
+            format!("{} · {}", self.login, self.place())
+        }
+    }
+
+    fn place(&self) -> String {
         let host = self
             .web
             .trim_start_matches("https://")
             .trim_start_matches("http://");
-        let place = match self.kind {
+        match self.kind {
             Kind::GitHub => "GitHub".to_owned(),
             Kind::GitLab if host == "gitlab.com" => "GitLab".to_owned(),
             Kind::GitLab => host.to_owned(),
-        };
-        if self.login.is_empty() {
-            place
-        } else {
-            format!("{} · {place}", self.login)
         }
     }
 
@@ -182,7 +186,20 @@ fn save_accounts(list: &[Account]) {
     let _ = host::storage_set("accounts", &values);
 }
 
+const OFF: &str = "-";
+
+fn signed_out() -> bool {
+    host::storage_get::<String>("active")
+        .ok()
+        .flatten()
+        .as_deref()
+        == Some(OFF)
+}
+
 fn active_account() -> Option<Account> {
+    if signed_out() {
+        return None;
+    }
     let list = accounts();
     let active: Option<String> = host::storage_get("active").ok().flatten();
     list.iter()
@@ -228,6 +245,9 @@ fn site_of(kind: Kind) -> Site {
 }
 
 fn token_for(site: Site) -> Site {
+    if signed_out() {
+        return site.with_secret("");
+    }
     let list = accounts();
     let active: Option<String> = host::storage_get("active").ok().flatten();
     let fits = |a: &&Account| a.kind == site.kind && a.web == site.web && stored(&a.slot);
@@ -444,7 +464,7 @@ impl Panel {
         let site = account
             .as_ref()
             .map(Account::site)
-            .unwrap_or_else(|| site_of(self.choice));
+            .unwrap_or_else(|| site_of(self.choice).with_secret(""));
         if site.secret != self.site.secret {
             self.repos.clear();
             self.loaded = false;
@@ -551,7 +571,20 @@ impl Panel {
             "forges": ["GitHub", "GitLab"],
             "forge": if kind == Kind::GitLab { 1 } else { 0 },
             "secret": new_slot(kind),
-            "back": any_token(),
+            "back": self.site.stored(),
+            "saved_title": "Сохранённые подключения",
+            "new_title": "Или новый токен",
+            "saved_button": "Подключить",
+            "remove_hint": "Удалить сохранённый токен",
+            "saved": accounts()
+                .iter()
+                .filter(|a| stored(&a.slot))
+                .map(|a| json!({
+                    "id": a.slot,
+                    "label": if a.login.is_empty() { a.place() } else { a.login.clone() },
+                    "note": a.place(),
+                }))
+                .collect::<Vec<_>>(),
             "back_hint": "К списку репозиториев",
             "label": "Токен доступа",
             "hint": hint,
@@ -644,8 +677,9 @@ impl Panel {
             .map(|a| json!({"id": format!("use:{}", a.slot), "label": format!("Переключиться: {}", a.title())}))
             .collect();
         menu.push(json!({"id": "connect", "label": "Подключить ещё один токен…"}));
+        menu.push(json!({"id": "logout", "label": "Отключиться", "separator": true}));
         menu.push(
-            json!({"id": "disconnect", "label": format!("Отключить {current} и удалить токен")}),
+            json!({"id": "remove", "label": format!("Удалить токен {current}…"), "danger": true}),
         );
         json!({
             "type": "repos",
@@ -904,7 +938,9 @@ impl Panel {
             "notice": self.notice,
         });
         let any_token = any_token();
-        if !any_token && let Some(menu) = spec["menu"].as_array_mut() {
+        if !self.site.stored()
+            && let Some(menu) = spec["menu"].as_array_mut()
+        {
             menu.push(json!({"id": "connect", "label": "Подключить GitHub или GitLab по токену…"}));
         }
         if let Some((site, repo)) = self.local() {
@@ -950,11 +986,11 @@ impl Panel {
                 .and_then(|v| v.as_u64())
                 .unwrap_or(1) as u32;
         }
-        if self.api < 7 {
+        if self.api < 8 {
             return host::panel(
                 "git",
                 ui::column(vec![ui::text(
-                    "Эта версия плагина Git работает в TrorPad 0.52 и новее. Обновите программу: Справка → Проверить обновления.",
+                    "Эта версия плагина Git работает в TrorPad 0.53 и новее. Обновите программу: Справка → Проверить обновления.",
                 )]),
             );
         }
@@ -975,7 +1011,11 @@ impl Panel {
         if self.screen == Screen::Repo {
             self.refresh_local();
             if self.problem.is_some() && any_token() {
-                self.screen = Screen::Repos;
+                self.screen = if self.site.stored() {
+                    Screen::Repos
+                } else {
+                    Screen::Connect
+                };
             }
             let _ = self.gutter();
         }
@@ -1316,6 +1356,14 @@ impl Panel {
                 }
                 Ok(())
             }
+            "saved_connect" => {
+                let slot = value["id"].as_str().unwrap_or_default();
+                match accounts().into_iter().find(|a| a.slot == slot) {
+                    Some(account) => self.use_account(&account),
+                    None => Ok(()),
+                }
+            }
+            "saved_remove" => self.ask_remove(value["id"].as_str().unwrap_or_default()),
             "open_folder" => self.open_folder(""),
             "link" => call("open_url", json!({"url": value["url"]})).map(|_| ()),
             _ => Ok(()),
@@ -1350,30 +1398,11 @@ impl Panel {
                     self.screen = Screen::Connect;
                     Ok(())
                 }
-                "disconnect" => {
-                    host::because("удалить токен из хранилища паролей");
-                    call("secret_clear", json!({"key": self.site.secret}))?;
-                    let mut list = accounts();
-                    let gone = list
-                        .iter()
-                        .find(|a| a.slot == self.site.secret)
-                        .map(Account::title)
-                        .unwrap_or_else(|| self.site.kind.name().to_owned());
-                    list.retain(|a| a.slot != self.site.secret);
-                    save_accounts(&list);
-                    self.repos.clear();
-                    self.loaded = false;
-                    self.account.clear();
-                    self.notice = format!("{gone}: токен удалён");
-                    match list.into_iter().find(|a| stored(&a.slot)) {
-                        Some(next) => self.use_account(&next),
-                        None => {
-                            self.choice = self.site.kind;
-                            self.screen = Screen::Connect;
-                            Ok(())
-                        }
-                    }
+                "logout" => {
+                    self.sign_out();
+                    Ok(())
                 }
+                "remove" => self.ask_remove(&self.site.secret.clone()),
                 id => match id.strip_prefix("use:") {
                     Some(slot) => match accounts().into_iter().find(|a| a.slot == slot) {
                         Some(account) => self.use_account(&account),
@@ -1384,6 +1413,56 @@ impl Panel {
             },
             _ => Ok(()),
         }
+    }
+
+    fn sign_out(&mut self) {
+        let current = accounts()
+            .into_iter()
+            .find(|a| a.slot == self.site.secret)
+            .map(|a| a.title())
+            .unwrap_or_else(|| self.site.kind.name().to_owned());
+        let _ = host::storage_set("active", &OFF);
+        self.choice = self.site.kind;
+        self.site = site_of(self.choice).with_secret("");
+        self.repos.clear();
+        self.loaded = false;
+        self.account.clear();
+        self.screen = Screen::Connect;
+        self.notice =
+            format!("Отключено от {current}. Токен сохранён — подключиться снова можно ниже.");
+    }
+
+    fn ask_remove(&mut self, slot: &str) -> Result<(), String> {
+        let Some(account) = accounts().into_iter().find(|a| a.slot == slot) else {
+            return Ok(());
+        };
+        self.pending_remove = Some(account.slot.clone());
+        host::pick(
+            "remove_token",
+            &format!(
+                "Удалить сохранённый токен {}? Чтобы подключиться снова, его придётся вставить заново.",
+                account.title()
+            ),
+            &["Удалить токен", "Отмена"],
+        )
+    }
+
+    fn remove_token(&mut self, slot: &str) -> Result<(), String> {
+        host::because("удалить токен из хранилища паролей");
+        call("secret_clear", json!({"key": slot}))?;
+        let mut list = accounts();
+        let gone = list
+            .iter()
+            .find(|a| a.slot == slot)
+            .map(Account::title)
+            .unwrap_or_default();
+        list.retain(|a| a.slot != slot);
+        save_accounts(&list);
+        if self.site.secret == slot {
+            self.sign_out();
+        }
+        self.notice = format!("Токен {gone} удалён");
+        Ok(())
     }
 
     fn use_account(&mut self, account: &Account) -> Result<(), String> {
@@ -1585,6 +1664,10 @@ impl Panel {
         }
         match id {
             "back" => {
+                if !self.site.stored() {
+                    self.screen = Screen::Connect;
+                    return Ok(());
+                }
                 self.screen = Screen::Repos;
                 if !self.loaded {
                     self.load_repos();
@@ -1894,6 +1977,10 @@ impl Plugin for Panel {
                     .to_owned();
                 self.clone_and_open(&value, &name, None)
             }
+            "remove_token" => match (answer.index, self.pending_remove.take()) {
+                (Some(0), Some(slot)) => self.remove_token(&slot),
+                _ => Ok(()),
+            },
             "new_repo" if !value.is_empty() => {
                 self.working("Создаю репозиторий…");
                 pages::new_repo(&self.site, &value).map(|id| {
