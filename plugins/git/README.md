@@ -1,0 +1,139 @@
+# Git
+
+**English** · [Русский](#git-по-русски)
+
+Git and GitHub/GitLab right inside TrorPad: changes, commits, branches, marks of changed lines, your repositories, pull requests, issues and builds — and editing files on GitHub without a copy on disk. Needs TrorPad 0.53 or newer.
+
+Open the panel: **Plugins → Git**, or **Ctrl+Alt+G**.
+
+The plugin's own panel is in Russian; the button names below are their English translations.
+
+## Connect GitHub or GitLab
+
+1. Create a personal access token:
+   - **GitHub:** [Settings → Personal access tokens → Fine-grained tokens](https://github.com/settings/personal-access-tokens/new). Repository access: all repositories or the ones you need. Permissions: **Contents**, **Pull requests**, **Issues** — read and write; **Actions** and **Metadata** — read. To create repositories from TrorPad, also **Administration** — read and write.
+   - **GitLab:** User settings → Access tokens, scopes **api** and **write_repository**. For your own GitLab server, type its address in the panel.
+2. Paste the token into the Git panel and press **Connect**.
+
+The token goes straight to the system password store (Windows Credential Manager, macOS Keychain, Linux Secret Service). The plugin never sees it: TrorPad adds it to requests to GitHub/GitLab and to `pull`, `push` and `fetch` itself, so no separate Git sign-in is needed.
+
+### Several accounts
+
+Every token you connect is saved. The **⋯** menu of the repository list has:
+
+- **Switch: …** — go to another saved account;
+- **Connect another token…** — add an account;
+- **Sign out** — leave the current account; the token stays saved, and the sign-in screen shows it under **Saved connections** with a **Connect** button;
+- **Delete token …** — remove the saved token for good (asks first). A saved token can also be deleted with the trash icon on the sign-in screen.
+
+A new token for an account you already have replaces the old one.
+
+## Your repositories
+
+The list shows every repository the token can reach, with search and filters (**All**, **Mine**, **Organizations**, **On disk**). Click a repository to see:
+
+- **Open** — the first time it downloads a copy to `Documents/TrorPad/repos/<name>` (change the folder in the plugin settings) and opens it as the project; later it just opens the copy. Needs Git installed.
+- **Edit on GitHub** — work on the site without a copy (see below). Git is not needed.
+
+At the bottom: **Clone by address…** for any repository, and **New repository on GitHub…**.
+
+## An open repository
+
+The header shows the repository and has a back arrow to the list. Tabs:
+
+- **Changes** — files changed since the last commit. Stage (+), unstage, discard, look at the diff. Write a message and press **Commit** (or **Commit all** when nothing is staged); the arrow next to it has **Commit and push** and **Amend last commit**. The branch button switches branches; ↓ and ↑ pull and push; **⋯** has fetch, stash and a new branch. Below is the commit log; click a commit to see it.
+- **Requests** — open and closed pull (merge) requests with their checks. Open a card to **Merge**, view **Changes** (the diff opens in a tab), **Comments** (on the site) or **Switch** to its branch. **New request** creates one from the current branch.
+- **Issues** — open and closed issues; open on the site, close or reopen, **New issue**.
+- **Builds** — recent GitHub Actions runs or GitLab pipelines with their state.
+
+In a narrow panel the numbers on the tabs are hidden — hover a tab to see them.
+
+## Edit on GitHub without a copy
+
+The panel shows the repository's files. Click a file — it opens in an editor tab marked **GitHub · branch**. **Save** (Ctrl+S) does not write anywhere yet: the file joins the list **Not sent to GitHub**. When you are ready:
+
+1. Write a commit message.
+2. Choose **To branch main** or **New branch and pull request** (the default, safer).
+3. Press **Commit on GitHub** — all files go in one commit. With a new branch, a pull request is created and opened in the browser.
+
+**Discard edits** empties the list (close the tabs without saving). The branch button switches the branch you edit.
+
+## Marks of changed lines
+
+Next to the line numbers: green — added, yellow — changed, red — removed lines. Click a mark to see what was there before and to undo that change. Turn the marks off in the plugin settings.
+
+## If something does not work
+
+- **"Git is not installed"** — install Git from [git-scm.com](https://git-scm.com/) and press refresh; restarting TrorPad is not needed.
+- **401 / "the token did not fit"** — the token expired or was copied incompletely; connect a new one.
+- **403 / 404** — the token has no access to this repository or lacks a permission from the list above.
+- **"This version of the Git plugin works in TrorPad 0.53 and newer"** — update TrorPad: Help → Check for updates.
+
+---
+
+## Git по-русски
+
+Git и GitHub/GitLab прямо в TrorPad: изменения, коммиты, ветки, отметки изменённых строк, ваши репозитории, запросы на слияние, задачи и сборки — и правка файлов на GitHub без копии на диске. Нужен TrorPad 0.53 или новее.
+
+Открыть панель: **Плагины → Git** или **Ctrl+Alt+G**.
+
+## Подключить GitHub или GitLab
+
+1. Создайте личный токен доступа:
+   - **GitHub:** [Settings → Personal access tokens → Fine-grained tokens](https://github.com/settings/personal-access-tokens/new). Доступ к репозиториям: все или нужные. Права: **Contents**, **Pull requests**, **Issues** — чтение и запись; **Actions** и **Metadata** — чтение. Чтобы создавать репозитории из TrorPad, ещё **Administration** — чтение и запись.
+   - **GitLab:** настройки пользователя → Access tokens, права **api** и **write_repository**. Для своего сервера GitLab впишите в панели его адрес.
+2. Вставьте токен в панель Git и нажмите **Подключить**.
+
+Токен сразу попадает в системное хранилище паролей (диспетчер учётных данных Windows, связка ключей macOS, Secret Service в Linux). Плагин его не видит: TrorPad сам подставляет токен в запросы к GitHub/GitLab и в `pull`, `push` и `fetch`, поэтому отдельный вход в Git не нужен.
+
+### Несколько аккаунтов
+
+Каждый подключённый токен сохраняется. В меню **⋯** списка репозиториев:
+
+- **Переключиться: …** — перейти на другой сохранённый аккаунт;
+- **Подключить ещё один токен…** — добавить аккаунт;
+- **Отключиться** — выйти из текущего аккаунта; токен остаётся сохранённым, а на экране входа он виден в **Сохранённых подключениях** с кнопкой **Подключить**;
+- **Удалить токен …** — удалить сохранённый токен насовсем (с подтверждением). Удалить токен можно и значком корзины на экране входа.
+
+Новый токен для уже подключённого аккаунта заменяет старый.
+
+## Ваши репозитории
+
+В списке — все репозитории, доступные по токену, с поиском и фильтрами (**Все**, **Мои**, **Организации**, **На диске**). Щёлкните репозиторий:
+
+- **Открыть** — в первый раз скачивает копию в `Документы/TrorPad/repos/<имя>` (папку можно сменить в настройках плагина) и открывает её как проект; дальше просто открывает копию. Нужен установленный Git.
+- **Править на GitHub** — работа прямо на сайте без копии (см. ниже). Git не нужен.
+
+Внизу: **Клонировать по адресу…** для любого репозитория и **Новый репозиторий на GitHub…**.
+
+## Открытый репозиторий
+
+В шапке — имя репозитория и стрелка назад к списку. Вкладки:
+
+- **Изменения** — файлы, изменённые после последнего коммита. Подготовить (+), убрать из подготовленных, отменить правки, посмотреть разницу. Напишите сообщение и нажмите **Зафиксировать** (или **Зафиксировать всё**, если ничего не подготовлено); в стрелке рядом — **Зафиксировать и отправить** и **Изменить последний коммит**. Кнопка ветки переключает ветки; ↓ и ↑ — получить и отправить; в **⋯** — fetch, stash и новая ветка. Ниже — журнал коммитов; щёлкните коммит, чтобы посмотреть его.
+- **Запросы** — открытые и закрытые запросы на слияние с проверками сборки. Раскройте карточку: **Слить**, **Изменения** (разница откроется во вкладке), **Комментарии** (на сайте), **Переключиться** на ветку запроса. **Новый запрос** создаёт запрос из текущей ветки.
+- **Задачи** — открытые и закрытые задачи: открыть на сайте, закрыть или открыть снова, **Новая задача**.
+- **Сборки** — последние запуски GitHub Actions или конвейеры GitLab и их состояние.
+
+В узкой панели числа на вкладках скрываются — наведите на вкладку, чтобы их увидеть.
+
+## Правка на GitHub без копии
+
+В панели — файлы репозитория. Щёлкните файл — он откроется во вкладке с пометкой **GitHub · ветка**. **Сохранить** (Ctrl+S) пока никуда не пишет: файл попадает в список **Не отправлено на GitHub**. Когда всё готово:
+
+1. Напишите сообщение коммита.
+2. Выберите **В ветку main** или **Новая ветка и запрос на слияние** (по умолчанию, так безопаснее).
+3. Нажмите **Зафиксировать на GitHub** — все файлы уйдут одним коммитом. С новой веткой создаётся запрос на слияние и открывается в браузере.
+
+**Отменить правки** очищает список (вкладки закройте без сохранения). Кнопка ветки переключает ветку, которую вы правите.
+
+## Отметки изменённых строк
+
+Рядом с номерами строк: зелёная — добавленные, жёлтая — изменённые, красная — удалённые строки. Щёлкните отметку, чтобы увидеть, что было раньше, и отменить это изменение. Отключить отметки можно в настройках плагина.
+
+## Если что-то не работает
+
+- **«Git не установлен»** — установите Git с [git-scm.com](https://git-scm.com/) и нажмите «обновить»; перезапускать TrorPad не нужно.
+- **401 / «Токен не подошёл»** — токен истёк или скопирован не полностью; подключите новый.
+- **403 / 404** — у токена нет доступа к этому репозиторию или не хватает права из списка выше.
+- **«Эта версия плагина Git работает в TrorPad 0.53 и новее»** — обновите TrorPad: Справка → Проверить обновления.
