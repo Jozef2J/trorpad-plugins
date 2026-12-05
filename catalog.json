@@ -4,9 +4,9 @@
     {
       "id": "git",
       "name": "Git",
-      "version": "2.0.0",
-      "download": "https://github.com/Jozef2J/trorpad-plugins/releases/download/git-v2.0.0/git-2.0.0.zip",
-      "sha256": "6ee2a9d034351768c8f035aa9f2f716db4144157dcf0f7879b29ed18a2a541fc",
+      "version": "2.1.0",
+      "download": "https://github.com/Jozef2J/trorpad-plugins/releases/download/git-v2.1.0/git-2.1.0.zip",
+      "sha256": "a5ee7bd60fad0111eb35f6fe27db972c14b2ebd09f31eddd5f09f8b59e00eab3",
       "permissions": [
         "git",
         "network"
@@ -16,8 +16,8 @@
         "github.com",
         "gitlab.com"
       ],
-      "description": "Git and GitHub/GitLab by token: your repositories, clone in one click, pull requests, issues and builds, editing files right on GitHub without a copy, plus changes, commits, branches and marks of changed lines. Needs TrorPad 0.51 or newer.",
-      "description_ru": "Git и GitHub/GitLab по токену: ваши репозитории, копия в один клик, запросы на слияние, задачи и сборки, правка файлов прямо на GitHub без копии, а также изменения, коммиты, ветки и отметки изменённых строк. Нужен TrorPad 0.51 или новее.",
+      "description": "Git and GitHub/GitLab by token: your repositories, clone in one click, pull requests, issues and builds, editing files right on GitHub without a copy, plus changes, commits, branches and marks of changed lines. Several saved tokens to switch between accounts. Needs TrorPad 0.52 or newer.",
+      "description_ru": "Git и GitHub/GitLab по токену: ваши репозитории, копия в один клик, запросы на слияние, задачи и сборки, правка файлов прямо на GitHub без копии, а также изменения, коммиты, ветки и отметки изменённых строк. Несколько сохранённых токенов для переключения между аккаунтами. Нужен TrorPad 0.52 или новее.",
       "author": "Jozef2J",
       "homepage": "https://github.com/Jozef2J/trorpad-plugins/tree/main/plugins/git",
       "reviewed": true
