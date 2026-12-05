@@ -1268,6 +1268,14 @@ impl Panel {
                 match site.whoami() {
                     Ok(login) => {
                         let mut list = accounts();
+                        for other in list.iter_mut().filter(|a| {
+                            a.slot != slot
+                                && a.login.is_empty()
+                                && a.kind == site.kind
+                                && a.web == site.web
+                        }) {
+                            other.login = other.site().whoami().unwrap_or_default();
+                        }
                         for old in list.iter().filter(|a| {
                             a.slot != slot
                                 && a.kind == site.kind
@@ -1380,6 +1388,19 @@ impl Panel {
 
     fn use_account(&mut self, account: &Account) -> Result<(), String> {
         host::storage_set("active", &account.slot)?;
+        if account.login.is_empty()
+            && let Ok(login) = account.site().whoami()
+        {
+            let mut list = accounts();
+            if let Some(found) = list.iter_mut().find(|a| a.slot == account.slot) {
+                found.login = login;
+                save_accounts(&list);
+            }
+        }
+        let account = &accounts()
+            .into_iter()
+            .find(|a| a.slot == account.slot)
+            .unwrap_or_else(|| account.clone());
         self.site = account.site();
         self.choice = account.kind;
         self.account = account.login.clone();
