@@ -99,8 +99,108 @@ fn git(args: &[&str]) -> Result<String, String> {
     git_login(args, None)
 }
 
-fn has_token(kind: Kind) -> bool {
-    host::setting::<bool>(kind.secret()).unwrap_or(false)
+#[derive(Debug, Clone, PartialEq)]
+struct Account {
+    slot: String,
+    kind: Kind,
+    web: String,
+    login: String,
+}
+
+impl Account {
+    fn site(&self) -> Site {
+        let site = match self.kind {
+            Kind::GitHub => Site::github(),
+            Kind::GitLab => Site::gitlab(&self.web),
+        };
+        site.with_secret(&self.slot)
+    }
+
+    fn title(&self) -> String {
+        let host = self
+            .web
+            .trim_start_matches("https://")
+            .trim_start_matches("http://");
+        let place = match self.kind {
+            Kind::GitHub => "GitHub".to_owned(),
+            Kind::GitLab if host == "gitlab.com" => "GitLab".to_owned(),
+            Kind::GitLab => host.to_owned(),
+        };
+        if self.login.is_empty() {
+            place
+        } else {
+            format!("{} · {place}", self.login)
+        }
+    }
+
+    fn to_value(&self) -> Value {
+        json!({"slot": self.slot, "kind": self.kind.name(), "web": self.web, "login": self.login})
+    }
+
+    fn from_value(value: &Value) -> Option<Self> {
+        let s = |k: &str| value[k].as_str().unwrap_or_default().to_owned();
+        let slot = s("slot");
+        (!slot.is_empty()).then(|| Account {
+            slot,
+            kind: if s("kind") == "GitLab" {
+                Kind::GitLab
+            } else {
+                Kind::GitHub
+            },
+            web: s("web"),
+            login: s("login"),
+        })
+    }
+}
+
+fn stored(slot: &str) -> bool {
+    host::setting::<bool>(slot).unwrap_or(false)
+}
+
+fn accounts() -> Vec<Account> {
+    let saved: Vec<Value> = host::storage_get("accounts")
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    let mut list: Vec<Account> = saved.iter().filter_map(Account::from_value).collect();
+    for kind in [Kind::GitHub, Kind::GitLab] {
+        if stored(kind.secret()) && !list.iter().any(|a| a.slot == kind.secret()) {
+            let site = site_of(kind);
+            list.push(Account {
+                slot: kind.secret().into(),
+                kind,
+                web: site.web,
+                login: String::new(),
+            });
+        }
+    }
+    list
+}
+
+fn save_accounts(list: &[Account]) {
+    let values: Vec<Value> = list.iter().map(Account::to_value).collect();
+    let _ = host::storage_set("accounts", &values);
+}
+
+fn active_account() -> Option<Account> {
+    let list = accounts();
+    let active: Option<String> = host::storage_get("active").ok().flatten();
+    list.iter()
+        .find(|a| Some(&a.slot) == active.as_ref() && stored(&a.slot))
+        .or_else(|| list.iter().find(|a| stored(&a.slot)))
+        .cloned()
+}
+
+fn any_token() -> bool {
+    accounts().iter().any(|a| stored(&a.slot))
+}
+
+fn new_slot(kind: Kind) -> String {
+    let used: Vec<String> = accounts().into_iter().map(|a| a.slot).collect();
+    (1..)
+        .map(|n| format!("{}:{n}", kind.secret()))
+        .find(|slot| !used.contains(slot) && !stored(slot))
+        .unwrap_or_else(|| kind.secret().into())
 }
 
 fn files_word(n: usize) -> &'static str {
@@ -124,6 +224,21 @@ fn site_of(kind: Kind) -> Site {
     match kind {
         Kind::GitHub => Site::github(),
         Kind::GitLab => Site::gitlab(&gitlab_address()),
+    }
+}
+
+fn token_for(site: Site) -> Site {
+    let list = accounts();
+    let active: Option<String> = host::storage_get("active").ok().flatten();
+    let fits = |a: &&Account| a.kind == site.kind && a.web == site.web && stored(&a.slot);
+    match list
+        .iter()
+        .filter(fits)
+        .find(|a| Some(&a.slot) == active.as_ref())
+        .or_else(|| list.iter().find(fits))
+    {
+        Some(account) => site.with_secret(&account.slot),
+        None => site,
     }
 }
 
@@ -153,7 +268,7 @@ impl Panel {
     fn local(&self) -> Option<(Site, Repo)> {
         match self.forge.clone()? {
             Forge::GitHub { repo } => Some((
-                Site::github(),
+                token_for(Site::github()),
                 Repo {
                     name: repo.rsplit('/').next().unwrap_or(&repo).to_owned(),
                     project: repo.clone(),
@@ -164,7 +279,7 @@ impl Panel {
             Forge::GitLab { base, project } => {
                 let id = project.replace("%2F", "/");
                 Some((
-                    Site::gitlab(base.trim_end_matches("/api/v4")),
+                    token_for(Site::gitlab(base.trim_end_matches("/api/v4"))),
                     Repo {
                         name: id.rsplit('/').next().unwrap_or(&id).to_owned(),
                         id,
@@ -178,11 +293,11 @@ impl Panel {
 
     fn login(&self) -> Option<Value> {
         let (site, _) = self.local()?;
-        has_token(site.kind).then(|| site.login())
+        site.stored().then(|| site.login())
     }
 
     fn tabs_shown(&self) -> bool {
-        self.local().is_some_and(|(site, _)| has_token(site.kind))
+        self.local().is_some_and(|(site, _)| site.stored())
     }
 
     fn refresh_local(&mut self) {
@@ -302,6 +417,14 @@ impl Panel {
         self.working("Загружаю список репозиториев…");
         match forge::repos(&self.site) {
             Ok((login, repos)) => {
+                let mut list = accounts();
+                if let Some(account) = list
+                    .iter_mut()
+                    .find(|a| a.slot == self.site.secret && a.login != login)
+                {
+                    account.login = login.clone();
+                    save_accounts(&list);
+                }
                 self.account = login;
                 self.repos = repos;
                 self.loaded = true;
@@ -317,29 +440,22 @@ impl Panel {
                 .map(|v| v.trim().trim_start_matches("git version ").to_owned())
                 .unwrap_or_default();
         }
-        let kind = match host::storage_get::<String>("kind")
-            .ok()
-            .flatten()
-            .as_deref()
-        {
-            Some("GitLab") => Kind::GitLab,
-            _ => Kind::GitHub,
-        };
-        let kind = if has_token(kind) {
-            kind
-        } else if has_token(Kind::GitHub) {
-            Kind::GitHub
-        } else if has_token(Kind::GitLab) {
-            Kind::GitLab
-        } else {
-            kind
-        };
-        self.site = site_of(kind);
-        self.choice = kind;
+        let account = active_account();
+        let site = account
+            .as_ref()
+            .map(Account::site)
+            .unwrap_or_else(|| site_of(self.choice));
+        if site.secret != self.site.secret {
+            self.repos.clear();
+            self.loaded = false;
+            self.account = account.map(|a| a.login).unwrap_or_default();
+        }
+        self.choice = site.kind;
+        self.site = site;
         self.refresh_local();
         self.screen = if self.problem.is_none() {
             Screen::Repo
-        } else if has_token(kind) {
+        } else if self.site.stored() {
             Screen::Repos
         } else {
             Screen::Connect
@@ -434,7 +550,9 @@ impl Panel {
             "title": "Подключите GitHub или GitLab",
             "forges": ["GitHub", "GitLab"],
             "forge": if kind == Kind::GitLab { 1 } else { 0 },
-            "secret": kind.secret(),
+            "secret": new_slot(kind),
+            "back": any_token(),
+            "back_hint": "К списку репозиториев",
             "label": "Токен доступа",
             "hint": hint,
             "button": "Подключить",
@@ -515,6 +633,20 @@ impl Panel {
             })
             .unwrap_or_default();
         let name = self.site.kind.name();
+        let current = accounts()
+            .into_iter()
+            .find(|a| a.slot == self.site.secret)
+            .map(|a| a.title())
+            .unwrap_or_else(|| name.to_owned());
+        let mut menu: Vec<Value> = accounts()
+            .into_iter()
+            .filter(|a| a.slot != self.site.secret && stored(&a.slot))
+            .map(|a| json!({"id": format!("use:{}", a.slot), "label": format!("Переключиться: {}", a.title())}))
+            .collect();
+        menu.push(json!({"id": "connect", "label": "Подключить ещё один токен…"}));
+        menu.push(
+            json!({"id": "disconnect", "label": format!("Отключить {current} и удалить токен")}),
+        );
         json!({
             "type": "repos",
             "account": if self.account.is_empty() { name.to_owned() } else { format!("{} · {name}", self.account) },
@@ -536,10 +668,7 @@ impl Panel {
                 {"id": "new_repo", "label": format!("Новый репозиторий на {name}…")},
             ],
             "foot": format!("«Открыть» скачивает копию в {dir} при первом открытии. Папку можно сменить в настройках плагина."),
-            "menu": [
-                {"id": "connect", "label": "Подключить другой токен…"},
-                {"id": "disconnect", "label": format!("Отключить {name}")},
-            ],
+            "menu": menu,
             "busy": self.busy,
             "notice": self.notice,
         })
@@ -774,7 +903,7 @@ impl Panel {
             ],
             "notice": self.notice,
         });
-        let any_token = has_token(Kind::GitHub) || has_token(Kind::GitLab);
+        let any_token = any_token();
         if !any_token && let Some(menu) = spec["menu"].as_array_mut() {
             menu.push(json!({"id": "connect", "label": "Подключить GitHub или GitLab по токену…"}));
         }
@@ -821,11 +950,11 @@ impl Panel {
                 .and_then(|v| v.as_u64())
                 .unwrap_or(1) as u32;
         }
-        if self.api < 6 {
+        if self.api < 7 {
             return host::panel(
                 "git",
                 ui::column(vec![ui::text(
-                    "Эта версия плагина Git работает в TrorPad 0.51 и новее. Обновите программу: Справка → Проверить обновления.",
+                    "Эта версия плагина Git работает в TrorPad 0.52 и новее. Обновите программу: Справка → Проверить обновления.",
                 )]),
             );
         }
@@ -845,7 +974,7 @@ impl Panel {
         }
         if self.screen == Screen::Repo {
             self.refresh_local();
-            if self.problem.is_some() && (has_token(Kind::GitHub) || has_token(Kind::GitLab)) {
+            if self.problem.is_some() && any_token() {
                 self.screen = Screen::Repos;
             }
             let _ = self.gutter();
@@ -957,13 +1086,13 @@ impl Panel {
         let login = id.map(|_| self.site.login()).or_else(|| {
             url.starts_with(&format!("{}/", self.site.web))
                 .then(|| self.site.login())
-                .filter(|_| has_token(self.site.kind))
+                .filter(|_| self.site.stored())
         });
         let dir = host::setting::<String>("repos_dir").unwrap_or_default();
         self.working(&format!("Скачиваю {name}…"));
         host::because("скачать копию репозитория на этот компьютер");
         let mut params = json!({"url": url, "name": name, "dir": dir});
-        if let Some(login) = login.filter(|_| has_token(self.site.kind)) {
+        if let Some(login) = login.filter(|_| self.site.stored()) {
             params["login"] = login;
         }
         let made = call("git_clone", params)?;
@@ -1127,17 +1256,46 @@ impl Panel {
                 host::storage_set("gitlab_url", &address)
             }
             "connected" => {
+                let slot = value["key"].as_str().unwrap_or_default().to_owned();
                 if value["ok"] != true {
                     return Err(format!(
                         "Токен не сохранён: {}",
                         value["error"].as_str().unwrap_or_default()
                     ));
                 }
-                let site = site_of(self.choice);
+                let site = site_of(self.choice).with_secret(&slot);
                 self.working("Проверяю токен…");
                 match site.whoami() {
                     Ok(login) => {
-                        host::storage_set("kind", &site.kind.name())?;
+                        let mut list = accounts();
+                        for other in list.iter_mut().filter(|a| {
+                            a.slot != slot
+                                && a.login.is_empty()
+                                && a.kind == site.kind
+                                && a.web == site.web
+                        }) {
+                            other.login = other.site().whoami().unwrap_or_default();
+                        }
+                        for old in list.iter().filter(|a| {
+                            a.slot != slot
+                                && a.kind == site.kind
+                                && a.web == site.web
+                                && a.login == login
+                        }) {
+                            let _ = call("secret_clear", json!({"key": old.slot}));
+                        }
+                        list.retain(|a| {
+                            a.slot != slot
+                                && !(a.kind == site.kind && a.web == site.web && a.login == login)
+                        });
+                        list.push(Account {
+                            slot: slot.clone(),
+                            kind: site.kind,
+                            web: site.web.clone(),
+                            login: login.clone(),
+                        });
+                        save_accounts(&list);
+                        host::storage_set("active", &slot)?;
                         self.site = site;
                         self.account = login;
                         self.loaded = false;
@@ -1146,10 +1304,17 @@ impl Panel {
                         Ok(())
                     }
                     Err(e) => {
-                        let _ = call("secret_clear", json!({"key": self.choice.secret()}));
+                        let _ = call("secret_clear", json!({"key": slot}));
                         Err(format!("Токен не подошёл: {e}"))
                     }
                 }
+            }
+            "back" => {
+                self.screen = Screen::Repos;
+                if !self.loaded {
+                    self.load_repos();
+                }
+                Ok(())
             }
             "open_folder" => self.open_folder(""),
             "link" => call("open_url", json!({"url": value["url"]})).map(|_| ()),
@@ -1187,19 +1352,65 @@ impl Panel {
                 }
                 "disconnect" => {
                     host::because("удалить токен из хранилища паролей");
-                    call("secret_clear", json!({"key": self.site.kind.secret()}))?;
+                    call("secret_clear", json!({"key": self.site.secret}))?;
+                    let mut list = accounts();
+                    let gone = list
+                        .iter()
+                        .find(|a| a.slot == self.site.secret)
+                        .map(Account::title)
+                        .unwrap_or_else(|| self.site.kind.name().to_owned());
+                    list.retain(|a| a.slot != self.site.secret);
+                    save_accounts(&list);
                     self.repos.clear();
                     self.loaded = false;
                     self.account.clear();
-                    self.choice = self.site.kind;
-                    self.screen = Screen::Connect;
-                    self.notice = format!("{} отключён, токен удалён", self.site.kind.name());
-                    Ok(())
+                    self.notice = format!("{gone}: токен удалён");
+                    match list.into_iter().find(|a| stored(&a.slot)) {
+                        Some(next) => self.use_account(&next),
+                        None => {
+                            self.choice = self.site.kind;
+                            self.screen = Screen::Connect;
+                            Ok(())
+                        }
+                    }
                 }
-                _ => Ok(()),
+                id => match id.strip_prefix("use:") {
+                    Some(slot) => match accounts().into_iter().find(|a| a.slot == slot) {
+                        Some(account) => self.use_account(&account),
+                        None => Ok(()),
+                    },
+                    None => Ok(()),
+                },
             },
             _ => Ok(()),
         }
+    }
+
+    fn use_account(&mut self, account: &Account) -> Result<(), String> {
+        host::storage_set("active", &account.slot)?;
+        if account.login.is_empty()
+            && let Ok(login) = account.site().whoami()
+        {
+            let mut list = accounts();
+            if let Some(found) = list.iter_mut().find(|a| a.slot == account.slot) {
+                found.login = login;
+                save_accounts(&list);
+            }
+        }
+        let account = &accounts()
+            .into_iter()
+            .find(|a| a.slot == account.slot)
+            .unwrap_or_else(|| account.clone());
+        self.site = account.site();
+        self.choice = account.kind;
+        self.account = account.login.clone();
+        self.repos.clear();
+        self.loaded = false;
+        self.filter = 0;
+        self.selected.clear();
+        self.screen = Screen::Repos;
+        self.load_repos();
+        Ok(())
     }
 
     fn remote_event(&mut self, id: &str, value: &Value) -> Result<(), String> {
@@ -1695,5 +1906,35 @@ impl Plugin for Panel {
             _ => Ok(()),
         };
         self.act(result)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accounts_survive_storage_and_have_readable_titles() {
+        let account = Account {
+            slot: "gitlab_token:2".into(),
+            kind: Kind::GitLab,
+            web: "https://gitlab.firma.ru".into(),
+            login: "jozef".into(),
+        };
+        assert_eq!(
+            Account::from_value(&account.to_value()),
+            Some(account.clone())
+        );
+        assert_eq!(account.title(), "jozef · gitlab.firma.ru");
+        assert_eq!(account.site().secret, "gitlab_token:2");
+        assert_eq!(account.site().api(), "https://gitlab.firma.ru/api/v4");
+        let github = Account {
+            slot: "github_token".into(),
+            kind: Kind::GitHub,
+            web: "https://github.com".into(),
+            login: String::new(),
+        };
+        assert_eq!(github.title(), "GitHub");
+        assert_eq!(Account::from_value(&json!({"kind": "GitHub"})), None);
     }
 }
