@@ -1,4 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
+mod history;
+mod source_control;
 
 use crate::forge::{self, Kind, Repo, Site};
 use crate::pages::{self, Item, Pull};
@@ -43,13 +45,23 @@ impl Edit {
 pub struct Panel {
     status: Status,
     branches: Vec<String>,
-    log: Vec<(String, String, String, String)>,
+    log: Vec<Value>,
+    root: String,
+    depth: usize,
+    file_log: String,
+    patch: Value,
+    operation: Value,
+    plan: Value,
+    conflict: Value,
+    counts: HashMap<String,u64>,
+    stashes: Vec<Value>,
+    pending_ref: Option<(String, String)> ,
     forge: Option<Forge>,
     problem: Option<String>,
     notice: String,
     open: bool,
     busy: String,
-    commits: u64,
+
     api: u32,
     pending_merge: Option<usize>,
     pending_remove: Option<String>,
@@ -322,7 +334,23 @@ impl Panel {
 
     fn refresh_local(&mut self) {
         self.problem = None;
-        match git(&["status", "--porcelain=v1", "-b", "-z"]) {
+        let root = host::info().ok().and_then(|i|i.root).unwrap_or_default();
+        if self.root != root {
+            self.root = root;
+            self.plan=Value::Null;
+            self.conflict=Value::Null;
+            self.pulls.clear();
+            self.issues.clear();
+            self.runs.clear();
+            self.card.clear();
+            self.pending_merge=None;
+            self.tab="changes".into();
+            self.patch = Value::Null;
+            self.depth = 0;
+            self.file_log.clear();
+            self.pending_ref = None;
+        }
+        match git(&["status", "--porcelain=v1", "-b", "-z","--untracked-files=all"]) {
             Ok(raw) => self.status = status(&raw),
             Err(e) => {
                 self.status = Status::default();
@@ -338,26 +366,8 @@ impl Panel {
         self.branches = git(&["branch", "--format=%(refname:short)"])
             .map(|t| t.lines().map(str::to_owned).collect())
             .unwrap_or_default();
-        self.log = git(&[
-            "log",
-            "--date=format:%d.%m %H:%M",
-            "--format=%h%x09%s%x09%cd%x09%an",
-            "-30",
-        ])
-        .map(|t| {
-            t.lines()
-                .map(|l| {
-                    let mut f = l.splitn(4, '\t').map(str::to_owned);
-                    (
-                        f.next().unwrap_or_default(),
-                        f.next().unwrap_or_default(),
-                        f.next().unwrap_or_default(),
-                        f.next().unwrap_or_default(),
-                    )
-                })
-                .collect()
-        })
-        .unwrap_or_default();
+        self.operation=call("scm_rebase",json!({"op":"state"})).unwrap_or_default();
+        self.read_history();
         let sync = match (self.status.ahead, self.status.behind) {
             (0, 0) => String::new(),
             (a, 0) => format!(" ↑{a}"),
@@ -867,109 +877,6 @@ impl Panel {
         }
     }
 
-    fn scm_spec(&self) -> Value {
-        if let Some(problem) = &self.problem {
-            return json!({"type": "scm", "problem": problem, "problem_actions": [{"id": "refresh", "label": "Обновить"}]});
-        }
-        let files = |list: &[Change]| -> Vec<Value> {
-            list.iter()
-                .map(|c| json!({"path": c.path, "status": c.code.to_string()}))
-                .collect()
-        };
-        let commit_label = if self.status.staged.is_empty() && !self.status.changed.is_empty() {
-            "Зафиксировать всё"
-        } else {
-            "Зафиксировать"
-        };
-        let mut sections = vec![json!({
-            "id": "log",
-            "title": "Журнал",
-            "empty": "Коммитов пока нет",
-            "items": self.log.iter().enumerate().map(|(i, (hash, subject, date, author))| json!({
-                "id": hash,
-                "label": subject,
-                "note": date,
-                "tip": format!("{hash} · {author}"),
-                "state": if i == 0 { "head" } else { "" },
-            })).collect::<Vec<_>>(),
-        })];
-        let tabs = self.tabs_shown();
-        if let (Some((site, _)), false) = (self.local(), tabs) {
-            sections.push(json!({
-                "id": "pulls",
-                "title": format!("Запросы на слияние · {}", site.kind.name()),
-                "count": self.pulls.len(),
-                "empty": "Открытых запросов нет",
-                "items": self.pulls.iter().map(|p| json!({
-                    "id": p.number.to_string(),
-                    "label": format!("#{} {}", p.number, p.title),
-                    "note": p.branch,
-                    "state": p.state,
-                    "tip": "Нажмите, чтобы слить",
-                })).collect::<Vec<_>>(),
-                "actions": [{"id": "pulls_refresh", "label": "Обновить"}, {"id": "new_pull", "label": "Создать…"}],
-            }));
-        }
-        let mut spec = json!({
-            "type": "scm",
-            "branch": self.status.branch,
-            "branches": self.branches,
-            "ahead": self.status.ahead,
-            "behind": self.status.behind,
-            "busy": self.busy,
-            "placeholder": "Сообщение коммита (Ctrl+Enter)",
-            "commit_label": commit_label,
-            "commit_menu": [
-                {"id": "commit_push", "label": "Зафиксировать и отправить"},
-                {"id": "amend", "label": "Изменить последний коммит"},
-            ],
-            "commits": self.commits,
-            "groups": [
-                {"id": "staged", "title": "Подготовлено", "files": files(&self.status.staged)},
-                {"id": "changes", "title": "Изменения", "empty": "Нет изменений", "files": files(&self.status.changed)},
-            ],
-            "sections": sections,
-            "menu": [
-                {"id": "fetch", "label": "Получить сведения с сервера (fetch)"},
-                {"id": "stash", "label": "Спрятать изменения (stash)"},
-                {"id": "stash_pop", "label": "Вернуть спрятанные изменения"},
-                {"id": "new_branch", "label": "Новая ветка…"},
-            ],
-            "notice": self.notice,
-        });
-        let any_token = any_token();
-        if !self.site.stored()
-            && let Some(menu) = spec["menu"].as_array_mut()
-        {
-            menu.push(json!({"id": "connect", "label": "Подключить GitHub или GitLab по токену…"}));
-        }
-        if let Some((site, repo)) = self.local() {
-            spec["repo"] = json!({
-                "name": repo.id,
-                "note": site.kind.name(),
-                "back": any_token,
-                "back_hint": "К списку репозиториев",
-                "web_hint": format!("Открыть на {}", site.kind.name()),
-            });
-        } else if any_token {
-            spec["repo"] = json!({"name": "", "back": true, "back_hint": "К списку репозиториев"});
-        }
-        if tabs {
-            let changes = self.status.staged.len() + self.status.changed.len();
-            spec["tabs"] = json!([
-                {"id": "changes", "label": "Изменения", "count": changes},
-                {"id": "pulls", "label": "Запросы", "count": if self.closed && self.tab == "pulls" { 0 } else { self.pulls.len() }},
-                {"id": "issues", "label": "Задачи", "count": if self.closed && self.tab == "issues" { 0 } else { self.issues.len() }},
-                {"id": "runs", "label": "Сборки", "dot": self.runs.first().map(|r| r.state.clone()).unwrap_or_default()},
-            ]);
-            spec["tab"] = json!(self.tab);
-            if self.tab != "changes" {
-                spec["page"] = self.page_spec();
-            }
-        }
-        spec
-    }
-
     fn spec(&self) -> Value {
         match self.screen {
             Screen::Connect => self.connect_spec(),
@@ -986,11 +893,11 @@ impl Panel {
                 .and_then(|v| v.as_u64())
                 .unwrap_or(1) as u32;
         }
-        if self.api < 8 {
+        if self.api < 9 {
             return host::panel(
                 "git",
                 ui::column(vec![ui::text(
-                    "Эта версия плагина Git работает в TrorPad 0.53 и новее. Обновите программу: Справка → Проверить обновления.",
+                    "Эта версия плагина Git работает в TrorPad 0.56 и новее. Обновите программу: Справка → Проверить обновления.",
                 )]),
             );
         }
@@ -1038,6 +945,9 @@ impl Panel {
     }
 
     fn commit(&mut self, message: &str, action: &str) -> Result<(), String> {
+        if !self.status.conflicts.is_empty() {
+            return Err("Сначала разрешите конфликты и подготовьте файлы".into());
+        }
         let amend = action == "amend";
         if message.trim().is_empty() && !amend {
             return Err("Напишите сообщение коммита".into());
@@ -1046,6 +956,7 @@ impl Panel {
             if self.status.changed.is_empty() {
                 return Err("Нет изменений для коммита".into());
             }
+            host::because("подготовить все файлы к коммиту");
             git(&["add", "-A"])?;
         }
         self.working("commit");
@@ -1065,7 +976,7 @@ impl Panel {
             "зафиксировать изменения"
         };
         self.run(why, &args)?;
-        self.commits += 1;
+        *self.counts.entry(self.root.clone()).or_default() += 1;
         if action == "commit_push" {
             self.refresh_local();
             return self.push();
@@ -1557,7 +1468,7 @@ impl Panel {
                     return Some(host::prompt(
                         "new_pull",
                         "Заголовок запроса на слияние",
-                        &self.log.first().map(|l| l.1.clone()).unwrap_or_default(),
+                        &self.log.first().and_then(|l| l["label"].as_str()).unwrap_or_default().to_owned(),
                     ));
                 }
                 "new_issue" => return Some(host::prompt("new_issue", "Заголовок задачи", "")),
@@ -1659,6 +1570,10 @@ impl Panel {
         let field = |k: &str| value[k].as_str().unwrap_or_default().to_owned();
         let path = field("path");
         let staged = value["staged"].as_bool().unwrap_or(false);
+        if id != "refresh" && host::info()?.root.unwrap_or_default() != self.root {
+            return Err("Папка проекта изменилась. Обновите панель Git.".into());
+        }
+        if let Some(result) = self.history_event(id,value) {return result;}
         if let Some(result) = self.page_event(id, value) {
             return result;
         }
@@ -1705,6 +1620,7 @@ impl Panel {
                         &["fetch", "--all", "--prune"],
                     )
                 }
+                "choose_folder" => call("open_folder", json!({})).map(|_| ()),
                 "stash" => self.run(
                     "спрятать незафиксированные изменения",
                     &["stash", "push", "-u"],
@@ -1719,8 +1635,8 @@ impl Panel {
                 _ => Ok(()),
             },
             "commit" => self.commit(&field("message"), &field("action")),
-            "stage" => git(&["add", "--", &path]).map(|_| ()),
-            "unstage" => git(&["restore", "--staged", "--", &path]).map(|_| ()),
+            "stage" => git(&["add", "--", &format!(":(literal){path}")]).map(|_| ()),
+            "unstage" => self.unstage(&path),
             "discard" => {
                 let untracked = self
                     .status
@@ -1735,12 +1651,12 @@ impl Panel {
                 } else {
                     self.run(
                         "вернуть файл к последней сохранённой версии, правки будут потеряны",
-                        &["restore", "--", &path],
+                        &["restore", "--", &format!(":(literal){path}")],
                     )
                 }
             }
             "stage_all" => git(&["add", "-A"]).map(|_| ()),
-            "unstage_all" => git(&["restore", "--staged", "--", "."]).map(|_| ()),
+            "unstage_all" => self.unstage(""),
             "discard_all" => self.run(
                 "отменить все незафиксированные изменения в отслеживаемых файлах",
                 &["restore", "--", "."],
@@ -1749,10 +1665,6 @@ impl Panel {
             "diff" => self.diff(&path, staged),
             "item" => {
                 let item = field("id");
-                if field("section") == "log" {
-                    let text = git(&["show", "--stat", "--patch", "--no-color", &item])?;
-                    return host::open_tab(&format!("{item}.diff"), &text);
-                }
                 let number: u64 = item.parse().unwrap_or(0);
                 let Some(index) = self.pulls.iter().position(|p| p.number == number) else {
                     return Ok(());
@@ -1770,7 +1682,7 @@ impl Panel {
                 "new_pull" => host::prompt(
                     "new_pull",
                     "Заголовок запроса на слияние",
-                    &self.log.first().map(|l| l.1.clone()).unwrap_or_default(),
+                    &self.log.first().and_then(|l| l["label"].as_str()).unwrap_or_default().to_owned(),
                 ),
                 _ => Ok(()),
             },
@@ -1895,7 +1807,7 @@ impl Plugin for Panel {
     fn panel_open(&mut self, _panel: &str) -> Result<(), String> {
         self.open = true;
         self.notice.clear();
-        if self.screen != Screen::Remote {
+        if self.screen != Screen::Remote || host::info()?.root.unwrap_or_default()!=self.root {
             self.start();
         }
         let _ = self.show();
@@ -1929,8 +1841,13 @@ impl Plugin for Panel {
                 },
                 None => Ok(()),
             },
+            "from_revision" if !value.is_empty() => {
+                if let Some((root,hash))=self.pending_ref.take() && Some(root)==host::info()?.root {
+                    self.run("создать ветку от выбранного коммита", &["switch","--create",&value,&hash])
+                }else{Err("Папка проекта изменилась".into())}
+            }
             "new_branch" if !value.is_empty() => {
-                self.run("создать ветку и перейти на неё", &["switch", "-c", &value])
+                self.run("создать ветку и перейти на неё", &["switch", "--create", &value])
             }
             "merge" if answer.index == Some(0) => match (self.pending_merge.take(), self.local()) {
                 (Some(i), Some((site, repo))) => match self.pulls.get(i).cloned() {
