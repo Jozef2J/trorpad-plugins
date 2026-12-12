@@ -1,5 +1,8 @@
 use std::collections::{BTreeMap, HashMap};
 mod history;
+mod browser;
+mod online;
+mod builds;
 mod source_control;
 
 use crate::forge::{self, Kind, Repo, Site};
@@ -26,6 +29,10 @@ struct Edit {
     modes: HashMap<String, String>,
     queue: BTreeMap<String, String>,
     sent: u64,
+    history: Vec<Value>,
+    scope: String,
+    page: usize,
+    more: bool,
 }
 
 impl Edit {
@@ -63,7 +70,7 @@ pub struct Panel {
     busy: String,
 
     api: u32,
-    pending_merge: Option<usize>,
+    pending_merge: Option<(u64,String)>,
     pending_remove: Option<String>,
     screen: Screen,
     site: Site,
@@ -81,6 +88,11 @@ pub struct Panel {
     runs: Vec<Item>,
     edit: Option<Edit>,
     git_version: String,
+    files: Vec<String>,
+    pending_build: Option<builds::Action>,
+    pending_branch: Option<(String,String)>,
+    jobs: Vec<(String,String)>,
+    job_run: String,
 }
 
 trorpad_plugin::export!(Panel);
@@ -339,12 +351,7 @@ impl Panel {
             self.root = root;
             self.plan=Value::Null;
             self.conflict=Value::Null;
-            self.pulls.clear();
-            self.issues.clear();
-            self.runs.clear();
-            self.card.clear();
-            self.pending_merge=None;
-            self.tab="changes".into();
+            self.reset_browser("changes");
             self.patch = Value::Null;
             self.depth = 0;
             self.file_log.clear();
@@ -387,13 +394,13 @@ impl Panel {
     }
 
     fn refresh_pages(&mut self) {
-        let Some((site, repo)) = self.local() else {
+        let Some((site, repo)) = self.repository() else {
             self.pulls.clear();
             self.issues.clear();
             self.runs.clear();
             return;
         };
-        if !self.tabs_shown() {
+        if self.screen == Screen::Repo && !self.tabs_shown() {
             match pages::pulls(&site, &repo, false) {
                 Ok(list) => self.pulls = list,
                 Err(e) => self.notice = format!("Запросы на слияние: {e}"),
@@ -423,7 +430,7 @@ impl Panel {
         if self.tab != "pulls" {
             return;
         }
-        let Some((site, repo)) = self.local() else {
+        let Some((site, repo)) = self.repository() else {
             return;
         };
         let wanted = if self.card.is_empty() {
@@ -482,6 +489,7 @@ impl Panel {
         }
         self.choice = site.kind;
         self.site = site;
+        if self.screen != Screen::Repo {self.reset_browser("changes");}
         self.refresh_local();
         self.screen = if self.problem.is_none() {
             Screen::Repo
@@ -555,7 +563,7 @@ impl Panel {
                         ["Contents", "чтение и запись", true],
                         ["Pull requests", "чтение и запись", true],
                         ["Issues", "чтение и запись", true],
-                        ["Actions", "чтение", false],
+                        ["Actions", "чтение, для повтора и отмены — запись", false],
                         ["Metadata", "чтение", false],
                     ]}),
                     json!({"text": "4. Скопируйте токен и вставьте выше."}),
@@ -718,37 +726,8 @@ impl Panel {
         })
     }
 
-    fn remote_spec(&self) -> Value {
-        let Some(edit) = &self.edit else {
-            return json!({"type": "remote"});
-        };
-        let name = edit.site.kind.name();
-        let count = edit.queue.len();
-        json!({
-            "type": "remote",
-            "repo": edit.repo.id,
-            "tag": format!("на {name}"),
-            "branch": edit.branch,
-            "branches": edit.branches,
-            "back_hint": "К списку репозиториев",
-            "files": edit.files,
-            "changed_label": "изменён",
-            "empty": "Файлов нет",
-            "queue": edit.queue.keys().map(|p| json!({"path": p, "code": "M"})).collect::<Vec<_>>(),
-            "queue_title": format!("Не отправлено на {name} · {count} {}", files_word(count)),
-            "message_hint": "Сообщение коммита",
-            "targets": [format!("В ветку {}", edit.branch), "Новая ветка и запрос на слияние".to_owned()],
-            "target": 1,
-            "commit_label": format!("Зафиксировать на {name}"),
-            "discard_label": "Отменить правки",
-            "sent": edit.sent,
-            "busy": self.busy,
-            "notice": self.notice,
-        })
-    }
-
     fn page_spec(&self) -> Value {
-        let name = self.local().map(|(s, _)| s.kind.name()).unwrap_or("GitHub");
+        let name = self.repository().map(|(s, _)| s.kind.name()).unwrap_or("GitHub");
         let filters = json!(["Открытые", "Закрытые"]);
         let open_id = |first: Option<String>| {
             if self.card.is_empty() {
@@ -771,7 +750,7 @@ impl Panel {
                         }
                         buttons.push(json!({"id": "diff", "label": "Изменения"}));
                         buttons.push(json!({"id": "web", "label": "Комментарии"}));
-                        if !self.closed && p.branch != self.status.branch {
+                        if self.screen == Screen::Repo && !self.closed && p.branch != self.status.branch {
                             buttons.push(json!({"id": "checkout", "label": "Переключиться"}));
                         }
                         let checks: Vec<Value> = p
@@ -864,7 +843,7 @@ impl Panel {
                             "state": r.state,
                             "note": r.date,
                             "open": r.id == open,
-                            "buttons": [{"id": "web", "label": format!("Открыть на {name}")}],
+                            "buttons": self.run_buttons(r,name),
                         })
                     })
                     .collect();
@@ -893,11 +872,11 @@ impl Panel {
                 .and_then(|v| v.as_u64())
                 .unwrap_or(1) as u32;
         }
-        if self.api < 9 {
+        if self.api < 10 {
             return host::panel(
                 "git",
                 ui::column(vec![ui::text(
-                    "Эта версия плагина Git работает в TrorPad 0.56 и новее. Обновите программу: Справка → Проверить обновления.",
+                    "Эта версия плагина Git работает в TrorPad 0.57 и новее. Обновите программу: Справка → Проверить обновления.",
                 )]),
             );
         }
@@ -1081,16 +1060,17 @@ impl Panel {
             .ok_or("репозиторий не найден")?;
         if let Some(edit) = &self.edit
             && !edit.queue.is_empty()
-            && edit.repo.id != repo.id
+            && (edit.repo.id != repo.id || edit.site != self.site)
         {
             return Err(format!(
                 "Сначала отправьте или отмените правки в {}",
                 edit.repo.id
             ));
         }
-        if self.edit.as_ref().is_some_and(|e| e.repo.id == repo.id) {
+        self.reset_browser("files");
+        if self.edit.as_ref().is_some_and(|e| e.repo.id == repo.id && e.site == self.site) {
             self.screen = Screen::Remote;
-            return Ok(());
+            return self.load_files();
         }
         let branch = if repo.branch.is_empty() {
             "main".to_owned()
@@ -1112,8 +1092,9 @@ impl Panel {
         let Some(edit) = self.edit.as_mut() else {
             return Ok(());
         };
-        if edit.branches.is_empty() {
-            edit.branches = forge::branches(&edit.site, &edit.repo).unwrap_or_default();
+        match forge::branches(&edit.site, &edit.repo) {
+            Ok(branches) => edit.branches = branches,
+            Err(e) => self.notice = format!("Ветки: {e}"),
         }
         let files = forge::files(&edit.site, &edit.repo, &edit.branch)?;
         edit.files = files.paths;
@@ -1176,6 +1157,8 @@ impl Panel {
         if let Some(edit) = self.edit.as_mut() {
             edit.queue.clear();
             edit.sent += 1;
+            edit.history.clear();
+            edit.branches.clear();
         }
         self.notice = match sent.pull {
             Some((number, _)) => format!("Создан запрос #{number} из ветки {}", sent.branch),
@@ -1403,59 +1386,11 @@ impl Panel {
         Ok(())
     }
 
-    fn remote_event(&mut self, id: &str, value: &Value) -> Result<(), String> {
-        let field = |k: &str| value[k].as_str().unwrap_or_default().to_owned();
-        match id {
-            "back" => {
-                self.screen = Screen::Repos;
-                if !self.loaded {
-                    self.load_repos();
-                }
-                Ok(())
-            }
-            "refresh" => self.load_files(),
-            "branch" => {
-                if self.edit.as_ref().is_some_and(|e| !e.queue.is_empty()) {
-                    return Err("Сначала отправьте или отмените правки".into());
-                }
-                if let Some(edit) = self.edit.as_mut() {
-                    edit.branch = field("name");
-                }
-                self.load_files()
-            }
-            "open" => self.open_remote_file(&field("path")),
-            "commit" => {
-                let target = value["target"].as_u64().unwrap_or(1) as usize;
-                self.send_edits(&field("message"), target)
-            }
-            "discard" => {
-                if let Some(edit) = self.edit.as_mut() {
-                    edit.queue.clear();
-                }
-                self.notice =
-                    "Правки отменены. Открытые вкладки остались — закройте их без сохранения."
-                        .into();
-                Ok(())
-            }
-            _ => Ok(()),
-        }
-    }
-
     fn page_event(&mut self, id: &str, value: &Value) -> Option<Result<(), String>> {
         let field = |k: &str| value[k].as_str().unwrap_or_default().to_owned();
-        let (site, repo) = self.local()?;
+        if id == "tab" {return Some(self.select_tab(&field("id")));}
+        let (site, repo) = self.repository()?;
         Some(match id {
-            "tab" => {
-                self.tab = field("id");
-                self.card.clear();
-                if self.closed {
-                    self.closed = false;
-                    self.refresh_pages();
-                } else {
-                    self.load_detail();
-                }
-                Ok(())
-            }
             "page_filter" => {
                 self.closed = value["index"].as_u64() == Some(1);
                 self.card.clear();
@@ -1464,11 +1399,12 @@ impl Panel {
                 Ok(())
             }
             "page_action" => match field("id").as_str() {
+                "refresh" if self.tab == "runs" => self.reload_runs(),
                 "new_pull" => {
                     return Some(host::prompt(
                         "new_pull",
                         "Заголовок запроса на слияние",
-                        &self.log.first().and_then(|l| l["label"].as_str()).unwrap_or_default().to_owned(),
+                        self.active_branch(),
                     ));
                 }
                 "new_issue" => return Some(host::prompt("new_issue", "Заголовок задачи", "")),
@@ -1497,7 +1433,7 @@ impl Panel {
                             "Слить #{} «{}» ({} → {})?",
                             pull.number, pull.title, pull.branch, pull.base
                         );
-                        self.pending_merge = Some(index);
+                        self.pending_merge = Some((pull.number, pull.sha.clone()));
                         return Some(host::pick("merge", &title, &["Слить", "Отмена"]));
                     }
                     ("pulls", "diff") => {
@@ -1507,7 +1443,8 @@ impl Panel {
                                 .and_then(|text| host::open_tab(&format!("#{number}.diff"), &text)),
                         );
                     }
-                    ("pulls", "checkout") => {
+                    ("runs", action @ ("logs" | "cancel" | "retry")) => self.build_action(&card,action),
+                    ("pulls", "checkout") if self.screen==Screen::Repo => {
                         let Some(pull) = self
                             .pulls
                             .iter()
@@ -1573,6 +1510,8 @@ impl Panel {
         if id != "refresh" && host::info()?.root.unwrap_or_default() != self.root {
             return Err("Папка проекта изменилась. Обновите панель Git.".into());
         }
+        if id == "history_file" { self.tab = "graph".into(); }
+        if id == "refresh" && self.tab == "files" {return self.local_files();}
         if let Some(result) = self.history_event(id,value) {return result;}
         if let Some(result) = self.page_event(id, value) {
             return result;
@@ -1671,7 +1610,7 @@ impl Panel {
                 };
                 let pull = &self.pulls[index];
                 let title = format!("Слить #{} «{}» ({})?", pull.number, pull.title, pull.branch);
-                self.pending_merge = Some(index);
+                self.pending_merge = Some((pull.number, pull.sha.clone()));
                 host::pick("merge", &title, &["Слить", "Отмена"])
             }
             "section_action" => match field("id").as_str() {
@@ -1682,7 +1621,7 @@ impl Panel {
                 "new_pull" => host::prompt(
                     "new_pull",
                     "Заголовок запроса на слияние",
-                    &self.log.first().and_then(|l| l["label"].as_str()).unwrap_or_default().to_owned(),
+                    self.log.first().and_then(|l| l["label"].as_str()).unwrap_or_default(),
                 ),
                 _ => Ok(()),
             },
@@ -1706,6 +1645,7 @@ impl Plugin for Panel {
 
     fn event(&mut self, name: &str, params: &Value) -> Result<(), String> {
         match name {
+            "status" if self.screen == Screen::Remote => {self.select_tab("branches")?; return self.show();}
             "status" => {
                 self.refresh_local();
                 let mut items = self.branches.clone();
@@ -1718,9 +1658,7 @@ impl Plugin for Panel {
             }
             "folder" => {
                 self.notice.clear();
-                self.tab = "changes".into();
-                self.closed = false;
-                self.card.clear();
+                self.reset_browser("changes");
                 self.refresh_local();
                 if self.problem.is_none() {
                     self.screen = Screen::Repo;
@@ -1796,6 +1734,7 @@ impl Plugin for Panel {
             }
             _ => {}
         }
+        if self.screen == Screen::Remote {return Ok(())}
         let _ = self.gutter();
         if self.open && name == "saved" && self.screen == Screen::Repo {
             self.refresh_local();
@@ -1817,6 +1756,12 @@ impl Plugin for Panel {
 
     fn panel_event(&mut self, _panel: &str, id: &str, value: &Value) -> Result<(), String> {
         self.notice.clear();
+        if id=="runs_refresh" && self.tab=="runs" && matches!(self.screen, Screen::Repo | Screen::Remote) {
+            if self.screen==Screen::Repo && self.root!=host::info()?.root.unwrap_or_default(){return Ok(())}
+            if let Err(e)=self.reload_runs() {self.notice=e.chars().take(300).collect();}
+            self.busy.clear();
+            return self.show();
+        }
         let result = match self.screen {
             Screen::Connect => self.connect_event(id, value),
             Screen::Repos => self.repos_event(id, value),
@@ -1829,6 +1774,10 @@ impl Plugin for Panel {
     fn answer(&mut self, id: &str, answer: Answer) -> Result<(), String> {
         let value = answer.value.trim().to_owned();
         let result = match id {
+            "discard_queue" if answer.index==Some(0) && self.screen==Screen::Remote => { if let Some(e)=self.edit.as_mut(){ e.queue.clear();e.sent+=1;} Ok(()) },
+            "confirm_build" => self.confirm_build(answer.index),
+            "job_log" => self.job_log(answer.index),
+            "online_branch" if !value.is_empty() => self.create_online_branch(&value),
             "switch" => match answer.index {
                 Some(i) if i == self.branches.len() => {
                     return host::prompt("new_branch", "Новая ветка", "");
@@ -1849,8 +1798,8 @@ impl Plugin for Panel {
             "new_branch" if !value.is_empty() => {
                 self.run("создать ветку и перейти на неё", &["switch", "--create", &value])
             }
-            "merge" if answer.index == Some(0) => match (self.pending_merge.take(), self.local()) {
-                (Some(i), Some((site, repo))) => match self.pulls.get(i).cloned() {
+            "merge" if answer.index == Some(0) => match (self.pending_merge.take(), self.repository()) {
+                (Some((number,sha)), Some((site, repo))) => match self.pulls.iter().find(|p|p.number==number && p.sha==sha).cloned() {
                     Some(pull) => pages::merge(&site, &repo, &pull).map(|()| {
                         self.notice = format!("Запрос #{} слит", pull.number);
                         self.card.clear();
@@ -1860,11 +1809,11 @@ impl Plugin for Panel {
                 },
                 _ => Ok(()),
             },
-            "new_pull" if !value.is_empty() => match self.local() {
-                Some((site, repo)) => pages::create_pull(&site, &repo, &value, &self.status.branch)
+            "new_pull" if !value.is_empty() => match self.repository() {
+                Some((site, repo)) => pages::create_pull(&site, &repo, &value, self.active_branch())
                     .map(|number| {
                         self.notice = format!("Создан запрос #{number}");
-                        self.tab = if self.tabs_shown() {
+                        self.tab = if self.screen==Screen::Remote || self.tabs_shown() {
                             "pulls".into()
                         } else {
                             self.tab.clone()
@@ -1875,7 +1824,7 @@ impl Plugin for Panel {
                     }),
                 None => Err("нет репозитория GitHub или GitLab".into()),
             },
-            "new_issue" if !value.is_empty() => match self.local() {
+            "new_issue" if !value.is_empty() => match self.repository() {
                 Some((site, repo)) => pages::create_issue(&site, &repo, &value).map(|number| {
                     self.notice = format!("Создана задача #{number}");
                     self.closed = false;

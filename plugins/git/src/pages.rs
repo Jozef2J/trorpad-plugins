@@ -235,10 +235,10 @@ pub fn merge(site: &Site, repo: &Repo, pull: &Pull) -> Result<(), String> {
                 "{api}/projects/{}/merge_requests/{}/merge",
                 repo.project, pull.number
             ),
-            Some(&json!({})),
+            Some(&json!({"sha":pull.sha})),
         ),
     }
-    .map(|_| ())
+    .and_then(|reply| if reply["merged"] == false {Err("Не удалось объединить запрос. Обновите его состояние.".into())} else {Ok(())})
 }
 
 pub fn create_pull(site: &Site, repo: &Repo, title: &str, head: &str) -> Result<u64, String> {
@@ -428,7 +428,7 @@ pub fn runs(site: &Site, repo: &Repo) -> Result<Vec<Item>, String> {
                 };
                 out.push(Item {
                     id: run["id"].as_u64().unwrap_or(0).to_string(),
-                    number: String::new(),
+                    number: format!("#{}",run["run_number"].as_u64().unwrap_or_default()),
                     title: s(&run["display_title"]),
                     meta: format!("{} · {}", s(&run["name"]), s(&run["head_branch"])),
                     state: rollup(&state).to_owned(),
