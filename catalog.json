@@ -4,9 +4,9 @@
     {
       "id": "git",
       "name": "Git",
-      "version": "2.2.0",
-      "download": "https://github.com/Jozef2J/trorpad-plugins/releases/download/git-v2.2.0/git-2.2.0.zip",
-      "sha256": "e17b83bfb749ab067416774a20df183cd2d80a23bc19d0767d85d8bf656b01cc",
+      "version": "2.3.0",
+      "download": "https://github.com/Jozef2J/trorpad-plugins/releases/download/git-v2.3.0/git-2.3.0.zip",
+      "sha256": "7c4144b2b480ed13c773a7ce42ffadf8ce657f5cd1686846e72cb6784ca8b24a",
       "permissions": [
         "git",
         "network"
@@ -16,8 +16,8 @@
         "github.com",
         "gitlab.com"
       ],
-      "description": "Git and GitHub/GitLab by token: your repositories, clone in one click, pull requests, issues and builds, editing files right on GitHub without a copy, plus changes, commits, branches and marks of changed lines. Several saved tokens to switch between accounts. Needs TrorPad 0.53 or newer.",
-      "description_ru": "Git и GitHub/GitLab по токену: ваши репозитории, копия в один клик, запросы на слияние, задачи и сборки, правка файлов прямо на GitHub без копии, а также изменения, коммиты, ветки и отметки изменённых строк. Несколько сохранённых токенов для переключения между аккаунтами. Нужен TrorPad 0.53 или новее.",
+      "description": "Git and GitHub/GitLab by token: your repositories, clone in one click, pull requests, issues and builds, editing files right on GitHub without a copy, plus a commit graph, hunk staging, merge editor, interactive rebase, branches and marks of changed lines. Several saved tokens to switch between accounts. Needs TrorPad 0.56 or newer.",
+      "description_ru": "Git и GitHub/GitLab по токену: ваши репозитории, копия в один клик, запросы на слияние, задачи и сборки, правка файлов прямо на GitHub без копии, а также граф коммитов, подготовка фрагментов, редактор конфликтов, интерактивный rebase, ветки и отметки изменённых строк. Несколько сохранённых токенов для переключения между аккаунтами. Нужен TrorPad 0.56 или новее.",
       "author": "Jozef2J",
       "homepage": "https://github.com/Jozef2J/trorpad-plugins/tree/main/plugins/git",
       "reviewed": true
