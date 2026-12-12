@@ -1,10 +1,10 @@
 use super::*;
 
-fn object(id: &str) -> bool {
+pub(super) fn object(id: &str) -> bool {
     matches!(id.len(), 40 | 64) && id.bytes().all(|c| c.is_ascii_hexdigit())
 }
 
-fn parse(raw: &str) -> Vec<Value> {
+pub(super) fn parse(raw: &str) -> Vec<Value> {
     let mut tracks: Vec<String> = Vec::new();
     let mut rows = Vec::new();
     let mut fields = raw.split('\0');

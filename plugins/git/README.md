@@ -2,7 +2,7 @@
 
 **English** · [Русский](#git-по-русски)
 
-Git and GitHub/GitLab right inside TrorPad: changes, commits, branches, marks of changed lines, your repositories, pull requests, issues and builds — and editing files on GitHub without a copy on disk. Needs TrorPad 0.56 or newer.
+Git and GitHub/GitLab right inside TrorPad: changes, commits, branches, marks of changed lines, your repositories, pull requests, issues and builds — and editing files on GitHub and GitLab without a copy on disk. Needs TrorPad 0.57 or newer.
 
 Open the panel: **Plugins → Git**, or **Ctrl+Shift+G**.
 
@@ -39,14 +39,17 @@ At the bottom: **Clone by address…** for any repository, and **New repository 
 
 ## An open repository
 
-The header shows the repository and has a back arrow to the list. Tabs:
+Local and direct repositories use the same tabs. Requests, issues and builds require a connected account.
 
-- **Changes** — files changed since the last commit. Stage (+), unstage, discard, look at the diff. Write a message and press **Commit** (or **Commit all** when nothing is staged); the arrow next to it has **Commit and push** and **Amend last commit**. The branch button switches branches; ↓ and ↑ pull and push; **⋯** has fetch, stash and a new branch. Below is the commit log; click a commit to see it.
-- **Requests** — open and closed pull (merge) requests with their checks. Open a card to **Merge**, view **Changes** (the diff opens in a tab), **Comments** (on the site) or **Switch** to its branch. **New request** creates one from the current branch.
-- **Issues** — open and closed issues; open on the site, close or reopen, **New issue**.
-- **Builds** — recent GitHub Actions runs or GitLab pipelines with their state.
+- **Files** opens files and their history.
+- **Changes** supports local staging, unstaging, discard, commit and amend. In direct mode review queued edits and send them together.
+- **Graph** shows commit details, changed files and comparisons. Direct history follows the active branch or file, 50 commits per page up to 1,200.
+- **Branches** switches, compares and creates branches, including from a commit. Direct mode lists up to 100 branches. Send or discard queued edits before switching.
+- **Requests** lists pull and merge requests with checks, diffs, comments on the site and merge actions. Check out a request locally or create one from the current branch.
+- **Issues** lets you create, close and reopen issues.
+- **Builds** refreshes every 30 seconds while visible. Select a run to read job logs (up to 100 jobs and 500,000 characters per log). Confirm before canceling an active run or retrying a completed GitHub run or failed or canceled GitLab jobs. GitHub requires **Actions** write access to cancel or rerun.
 
-In a narrow panel the numbers on the tabs are hidden — hover a tab to see them.
+Staging, stash, conflict resolution and rebase require a local copy.
 
 ### Review and prepare changes
 
@@ -56,9 +59,9 @@ Select a text conflict to review ours, base and theirs. Resolve each block or ed
 
 For interactive rebase, start with a clean branch and select the commit before the range. Choose **Rebase commits after this one**, reorder the rows and choose pick, edit, squash, fixup or drop. Review the plan before confirming. This rewrites local history. Use a linear range of up to 100 commits. During a pause, amend the commit or resolve and stage conflicts, then continue or abort.
 
-## Edit on GitHub without a copy
+## Edit on GitHub or GitLab without a copy
 
-The panel shows the repository's files. Click a file — it opens in an editor tab marked **GitHub · branch**. **Save** (Ctrl+S) does not write anywhere yet: the file joins the list **Not sent to GitHub**. When you are ready:
+The panel shows the repository's files. Click a file — it opens in an editor tab marked **GitHub · branch**. **Save** (Ctrl+S) does not write anywhere yet: the file joins the list **Not sent to GitHub**. Open **Changes** to review your edits before sending.
 
 1. Write a commit message.
 2. Choose **To branch main** or **New branch and pull request** (the default, safer).
@@ -75,13 +78,13 @@ Next to the line numbers: green — added, yellow — changed, red — removed l
 - **"Git is not installed"** — install Git from [git-scm.com](https://git-scm.com/) and press refresh; restarting TrorPad is not needed.
 - **401 / "the token did not fit"** — the token expired or was copied incompletely; connect a new one.
 - **403 / 404** — the token has no access to this repository or lacks a permission from the list above.
-- **"This version of the Git plugin works in TrorPad 0.56 and newer"** — update TrorPad: Help → Check for updates.
+- **"This version of the Git plugin works in TrorPad 0.57 and newer"** — update TrorPad: Help → Check for updates.
 
 ---
 
 ## Git по-русски
 
-Git и GitHub/GitLab прямо в TrorPad: изменения, коммиты, ветки, отметки изменённых строк, ваши репозитории, запросы на слияние, задачи и сборки — и правка файлов на GitHub без копии на диске. Нужен TrorPad 0.56 или новее.
+Git и GitHub/GitLab прямо в TrorPad: изменения, коммиты, ветки, отметки изменённых строк, ваши репозитории, запросы на слияние, задачи и сборки — и правка файлов на GitHub и GitLab без копии на диске. Нужен TrorPad 0.57 или новее.
 
 Открыть панель: **Плагины → Git** или **Ctrl+Shift+G**.
 
@@ -116,14 +119,17 @@ Git и GitHub/GitLab прямо в TrorPad: изменения, коммиты, 
 
 ## Открытый репозиторий
 
-В шапке — имя репозитория и стрелка назад к списку. Вкладки:
+При работе с локальной копией и напрямую доступны одинаковые вкладки. Для запросов, задач и сборок подключите аккаунт.
 
-- **Изменения** — файлы, изменённые после последнего коммита. Подготовить (+), убрать из подготовленных, отменить правки, посмотреть разницу. Напишите сообщение и нажмите **Зафиксировать** (или **Зафиксировать всё**, если ничего не подготовлено); в стрелке рядом — **Зафиксировать и отправить** и **Изменить последний коммит**. Кнопка ветки переключает ветки; ↓ и ↑ — получить и отправить; в **⋯** — fetch, stash и новая ветка. Ниже — журнал коммитов; щёлкните коммит, чтобы посмотреть его.
-- **Запросы** — открытые и закрытые запросы на слияние с проверками сборки. Раскройте карточку: **Слить**, **Изменения** (разница откроется во вкладке), **Комментарии** (на сайте), **Переключиться** на ветку запроса. **Новый запрос** создаёт запрос из текущей ветки.
-- **Задачи** — открытые и закрытые задачи: открыть на сайте, закрыть или открыть снова, **Новая задача**.
-- **Сборки** — последние запуски GitHub Actions или конвейеры GitLab и их состояние.
+- **Файлы** открывает файлы и их историю.
+- **Изменения** позволяет подготовить, отменить и зафиксировать правки локально или проверить очередь и отправить её одним коммитом при прямой работе.
+- **Граф** показывает коммиты и изменённые файлы, позволяет сравнить ревизии. Напрямую загружается история выбранной ветки или файла по 50 коммитов, до 1200.
+- **Ветки** позволяет переключать, сравнивать и создавать ветки, в том числе от выбранного коммита. Напрямую доступно до 100 веток. Перед переключением отправьте или отмените правки в очереди.
+- **Запросы** показывает запросы на слияние, проверки, разницу и ссылку на комментарии. Можно создать запрос, слить его или перейти на его ветку локально.
+- **Задачи** позволяет создать, закрыть и снова открыть задачу.
+- **Сборки** обновляется каждые 30 секунд, пока вкладка видна. Выберите запуск для просмотра логов до 100 заданий, до 500 000 символов в каждом. После подтверждения можно отменить активную сборку, перезапустить завершённую на GitHub или повторить сбойные и отменённые задания GitLab. Для отмены и перезапуска на GitHub нужно право записи **Actions**.
 
-В узкой панели числа на вкладках скрываются — наведите на вкладку, чтобы их увидеть.
+Для работы с индексом, stash, конфликтами и rebase нужна локальная копия.
 
 ### Проверка и подготовка изменений
 
@@ -133,9 +139,9 @@ Git и GitHub/GitLab прямо в TrorPad: изменения, коммиты, 
 
 Для интерактивного rebase нужна чистая ветка. Выберите в графе коммит перед нужным диапазоном и нажмите **Rebase после коммита…**. Расставьте строки по порядку и выберите pick, edit, squash, fixup или drop. Проверьте план перед подтверждением. Операция переписывает локальную историю. Доступно до 100 коммитов без слияний. При остановке исправьте коммит или разрешите конфликты, подготовьте файлы и продолжите либо прервите операцию.
 
-## Правка на GitHub без копии
+## Правка на GitHub или GitLab без копии
 
-В панели — файлы репозитория. Щёлкните файл — он откроется во вкладке с пометкой **GitHub · ветка**. **Сохранить** (Ctrl+S) пока никуда не пишет: файл попадает в список **Не отправлено на GitHub**. Когда всё готово:
+В панели — файлы репозитория. Щёлкните файл — он откроется во вкладке с пометкой **GitHub · ветка**. **Сохранить** (Ctrl+S) пока никуда не пишет: файл попадает в список **Не отправлено на GitHub**. Проверьте правки во вкладке **Изменения** перед отправкой.
 
 1. Напишите сообщение коммита.
 2. Выберите **В ветку main** или **Новая ветка и запрос на слияние** (по умолчанию, так безопаснее).
@@ -152,4 +158,4 @@ Git и GitHub/GitLab прямо в TrorPad: изменения, коммиты, 
 - **«Git не установлен»** — установите Git с [git-scm.com](https://git-scm.com/) и нажмите «обновить»; перезапускать TrorPad не нужно.
 - **401 / «Токен не подошёл»** — токен истёк или скопирован не полностью; подключите новый.
 - **403 / 404** — у токена нет доступа к этому репозиторию или не хватает права из списка выше.
-- **«Эта версия плагина Git работает в TrorPad 0.56 и новее»** — обновите TrorPad: Справка → Проверить обновления.
+- **«Эта версия плагина Git работает в TrorPad 0.57 и новее»** — обновите TrorPad: Справка → Проверить обновления.

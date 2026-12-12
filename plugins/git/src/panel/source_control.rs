@@ -90,20 +90,14 @@ impl Panel {
         } else if any_token {
             spec["repo"] = json!({"name": "", "back": true, "back_hint": "К списку репозиториев"});
         }
-        if tabs {
-            let changes =
-                self.status.staged.len() + self.status.changed.len() + self.status.conflicts.len();
-            spec["tabs"] = json!([
-                {"id": "changes", "label": "Изменения", "count": changes},
-                {"id": "pulls", "label": "Запросы", "count": if self.closed && self.tab == "pulls" { 0 } else { self.pulls.len() }},
-                {"id": "issues", "label": "Задачи", "count": if self.closed && self.tab == "issues" { 0 } else { self.issues.len() }},
-                {"id": "runs", "label": "Сборки", "dot": self.runs.first().map(|r| r.state.clone()).unwrap_or_default()},
-            ]);
-            spec["tab"] = json!(self.tab);
-            if self.tab != "changes" {
-                spec["page"] = self.page_spec();
-            }
+        let changes=self.status.staged.len()+self.status.changed.len()+self.status.conflicts.len();
+        spec["location"]=json!(self.root.rsplit(['/', '\\']).next().unwrap_or_default());
+        if self.tab=="files" {
+            spec["files"]=json!(self.files);
+            spec["changed_label"]=json!("изменён");
+            spec["queue"]=json!(self.status.changed.iter().chain(&self.status.staged).chain(&self.status.conflicts).map(|c|json!({"path":c.path})).collect::<Vec<_>>());
         }
+        self.navigation(&mut spec,changes,tabs);
         spec
     }
 }
