@@ -1,9 +1,9 @@
 {
   "id": "git",
   "name": "Git",
-  "version": "2.4.0",
-  "description": "Browse files, changes, commit graphs, branches, pull requests, issues and builds locally or directly on GitHub and GitLab. Inspect job logs, cancel or retry builds. Local tools include hunk staging, conflict resolution and interactive rebase. Requires TrorPad 0.57 or newer.",
-  "description_ru": "Файлы, изменения, граф коммитов, ветки, запросы на слияние, задачи и сборки локально и напрямую на GitHub и GitLab. Просмотр логов, отмена и повтор сборок. Локально доступны подготовка фрагментов, редактор конфликтов и интерактивный rebase. Нужен TrorPad 0.57 или новее.",
+  "version": "2.5.0",
+  "description": "Browse files, changes, commit graphs, branches, pull requests, issues and builds locally or directly on GitHub and GitLab. Inspect job logs, cancel or retry builds. Highlight Dependabot pull requests. Local tools include inline blame, worktrees, line and hunk staging, conflict resolution and interactive rebase. Requires TrorPad 0.58 or newer.",
+  "description_ru": "Файлы, изменения, граф коммитов, ветки, запросы на слияние, задачи и сборки локально и напрямую на GitHub и GitLab. Просмотр логов, отмена и повтор сборок. Запросы Dependabot отмечены в списке. Локально доступны авторство строк, рабочие папки Git, подготовка отдельных строк и фрагментов, редактор конфликтов и интерактивный rebase. Нужен TrorPad 0.58 или новее.",
   "author": "Jozef2J",
   "wasm": "plugin.wasm",
   "permissions": [
@@ -18,7 +18,8 @@
   "events": [
     "saved",
     "opened",
-    "activeChanged"
+    "activeChanged",
+    "cursorLine"
   ],
   "commands": [
     {
@@ -63,6 +64,12 @@
       "title": "Отмечать изменённые строки",
       "type": "bool",
       "default": true
+    },
+    {
+      "key": "blame",
+      "title": "Показывать автора и дату у текущей строки",
+      "type": "bool",
+      "default": true
     }
   ],
   "en": {
@@ -72,6 +79,7 @@
     "Адрес GitLab": "GitLab address",
     "Отмечать изменённые строки": "Mark changed lines",
     "Папка для копий репозиториев": "Folder for repository copies",
-    "Пусто — Документы/TrorPad/repos": "Empty means Documents/TrorPad/repos"
+    "Пусто — Документы/TrorPad/repos": "Empty means Documents/TrorPad/repos",
+    "Показывать автора и дату у текущей строки": "Show author and date on the active line"
   }
 }

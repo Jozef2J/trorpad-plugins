@@ -91,6 +91,8 @@ impl Panel {
         self.runs.clear();
         self.pending_merge = None;
         self.pending_branch = None;
+        self.worktrees = Value::Null;
+        self.tree_root = None;
         self.pending_build = None;
         self.jobs.clear();
         self.job_run.clear();
@@ -129,6 +131,7 @@ impl Panel {
                 e.branches = forge::branches(&e.site, &e.repo)?;
                 Ok(())
             }
+            "branches" => self.load_trees(),
             "runs" => self.reload_runs(),
             "issues" | "pulls" => {
                 let (site, repo) = self.repository().ok_or("Нет подключения")?;

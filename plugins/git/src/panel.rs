@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
 mod history;
+mod local;
 mod browser;
 mod online;
 mod builds;
@@ -62,6 +63,8 @@ pub struct Panel {
     conflict: Value,
     counts: HashMap<String,u64>,
     stashes: Vec<Value>,
+    worktrees: Value,
+    tree_root: Option<String>,
     pending_ref: Option<(String, String)> ,
     forge: Option<Forge>,
     problem: Option<String>,
@@ -778,7 +781,7 @@ impl Panel {
                         json!({
                             "id": id,
                             "number": format!("#{}", p.number),
-                            "title": p.title,
+                            "title": if p.dependabot {format!("Dependabot · {}",p.title)} else {p.title.clone()},
                             "line": format!("{} → {}", p.branch, p.base),
                             "checks": checks,
                             "meta": meta,
@@ -872,11 +875,11 @@ impl Panel {
                 .and_then(|v| v.as_u64())
                 .unwrap_or(1) as u32;
         }
-        if self.api < 10 {
+        if self.api < 11 {
             return host::panel(
                 "git",
                 ui::column(vec![ui::text(
-                    "Эта версия плагина Git работает в TrorPad 0.57 и новее. Обновите программу: Справка → Проверить обновления.",
+                    "Эта версия плагина Git работает в TrorPad 0.58 и новее. Обновите программу: Справка → Проверить обновления.",
                 )]),
             );
         }
@@ -1008,7 +1011,7 @@ impl Panel {
             .unwrap_or_default()
     }
 
-    fn open_folder(&mut self, path: &str) -> Result<(), String> {
+    fn open_folder(&self, path: &str) -> Result<(), String> {
         call("open_folder", json!({"path": path})).map(|_| ())
     }
 
@@ -1510,6 +1513,8 @@ impl Panel {
         if id != "refresh" && host::info()?.root.unwrap_or_default() != self.root {
             return Err("Папка проекта изменилась. Обновите панель Git.".into());
         }
+        if id.starts_with("worktree_") { return self.tree_action(id,value); }
+        if id == "refresh" && self.tab == "branches" {return self.load_trees();}
         if id == "history_file" { self.tab = "graph".into(); }
         if id == "refresh" && self.tab == "files" {return self.local_files();}
         if let Some(result) = self.history_event(id,value) {return result;}
@@ -1645,6 +1650,7 @@ impl Plugin for Panel {
 
     fn event(&mut self, name: &str, params: &Value) -> Result<(), String> {
         match name {
+            "cursorLine" => return self.blame(params),
             "status" if self.screen == Screen::Remote => {self.select_tab("branches")?; return self.show();}
             "status" => {
                 self.refresh_local();
@@ -1774,6 +1780,7 @@ impl Plugin for Panel {
     fn answer(&mut self, id: &str, answer: Answer) -> Result<(), String> {
         let value = answer.value.trim().to_owned();
         let result = match id {
+            "new_tree" => self.add_tree(&value, true),
             "discard_queue" if answer.index==Some(0) && self.screen==Screen::Remote => { if let Some(e)=self.edit.as_mut(){ e.queue.clear();e.sent+=1;} Ok(()) },
             "confirm_build" => self.confirm_build(answer.index),
             "job_log" => self.job_log(answer.index),

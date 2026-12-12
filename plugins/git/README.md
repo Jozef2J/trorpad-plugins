@@ -2,7 +2,7 @@
 
 **English** · [Русский](#git-по-русски)
 
-Git and GitHub/GitLab right inside TrorPad: changes, commits, branches, marks of changed lines, your repositories, pull requests, issues and builds — and editing files on GitHub and GitLab without a copy on disk. Needs TrorPad 0.57 or newer.
+Git and GitHub/GitLab right inside TrorPad: changes, commits, branches, marks of changed lines, your repositories, pull requests, issues and builds — and editing files on GitHub and GitLab without a copy on disk. Needs TrorPad 0.58 or newer.
 
 Open the panel: **Plugins → Git**, or **Ctrl+Shift+G**.
 
@@ -51,6 +51,13 @@ Local and direct repositories use the same tabs. Requests, issues and builds req
 
 Staging, stash, conflict resolution and rebase require a local copy.
 
+### Local line history and worktrees
+
+- Pause on a saved line for the author, date and short commit ID. Hover for the subject. Turn this off in Git settings. The annotation is hidden while the file has unsaved edits.
+- In **Changes**, open the hunk view for a modified text file. Click any combination of added and removed lines within a hunk. Shift selects a range. For a replacement, select both sides. Stage or unstage the selection after reviewing the patch. The working file stays intact.
+- Under **Branches**, create a new branch in a separate worktree or right-click an existing branch to open it in a worktree. Git creates a sibling folder. Select a worktree to open it. The context menu removes a clean linked worktree while keeping the branch. Save and close its files first. The current, primary and locked worktrees are protected.
+- **Requests** marks pull requests from Dependabot in the latest 100 GitHub results for each state, including when working directly.
+
 ### Review and prepare changes
 
 Open a repository root. If both project folders are open, select the repository at the top of the Git panel. Each folder keeps a separate commit message. Select a modified file for a side-by-side comparison, or right-click it to stage individual hunks. Use the graph to inspect commits and compare revisions.
@@ -78,13 +85,13 @@ Next to the line numbers: green — added, yellow — changed, red — removed l
 - **"Git is not installed"** — install Git from [git-scm.com](https://git-scm.com/) and press refresh; restarting TrorPad is not needed.
 - **401 / "the token did not fit"** — the token expired or was copied incompletely; connect a new one.
 - **403 / 404** — the token has no access to this repository or lacks a permission from the list above.
-- **"This version of the Git plugin works in TrorPad 0.57 and newer"** — update TrorPad: Help → Check for updates.
+- **"This version of the Git plugin works in TrorPad 0.58 and newer"** — update TrorPad: Help → Check for updates.
 
 ---
 
 ## Git по-русски
 
-Git и GitHub/GitLab прямо в TrorPad: изменения, коммиты, ветки, отметки изменённых строк, ваши репозитории, запросы на слияние, задачи и сборки — и правка файлов на GitHub и GitLab без копии на диске. Нужен TrorPad 0.57 или новее.
+Git и GitHub/GitLab прямо в TrorPad: изменения, коммиты, ветки, отметки изменённых строк, ваши репозитории, запросы на слияние, задачи и сборки — и правка файлов на GitHub и GitLab без копии на диске. Нужен TrorPad 0.58 или новее.
 
 Открыть панель: **Плагины → Git** или **Ctrl+Shift+G**.
 
@@ -131,6 +138,13 @@ Git и GitHub/GitLab прямо в TrorPad: изменения, коммиты, 
 
 Для работы с индексом, stash, конфликтами и rebase нужна локальная копия.
 
+### Авторство строк и рабочие папки
+
+- Задержите курсор на строке сохранённого файла. Рядом появятся автор, дата и короткий хеш. Наведите мышь на подпись для просмотра темы коммита. Функцию можно отключить в настройках Git. При несохранённых правках подпись скрывается.
+- На вкладке **Изменения** откройте **Изменения по фрагментам** для изменённого текстового файла. Щелчками выберите любые добавления и удаления внутри фрагмента. Shift выделяет диапазон. Для замены строки выберите обе стороны. Можно подготовить строки или убрать их из индекса после просмотра патча. Рабочий файл останется прежним.
+- В отдельной рабочей папке можно параллельно работать с другой веткой. На вкладке **Ветки** создайте ветку в отдельной папке или нажмите правой кнопкой по существующей ветке. Рабочая папка появится рядом с основной. Щелчок по папке открывает её. Удаление через контекстное меню сохраняет ветку. Перед удалением сохраните и закройте файлы. Основную, текущую, заблокированную папку и папку с локальными правками удалить нельзя.
+- Во вкладке **Запросы** отмечены PR от Dependabot среди последних 100 результатов GitHub для каждого состояния, в том числе при прямой работе.
+
 ### Проверка и подготовка изменений
 
 Откройте корневую папку репозитория. Если открыты обе папки проекта, выберите нужную вверху панели Git. У каждой свой черновик коммита. Щелчок по изменённому файлу открывает сравнение рядом. Чтобы подготовить только часть правок, нажмите правой кнопкой и выберите **Изменения по фрагментам**. В графе можно изучать и сравнивать коммиты.
@@ -158,4 +172,4 @@ Git и GitHub/GitLab прямо в TrorPad: изменения, коммиты, 
 - **«Git не установлен»** — установите Git с [git-scm.com](https://git-scm.com/) и нажмите «обновить»; перезапускать TrorPad не нужно.
 - **401 / «Токен не подошёл»** — токен истёк или скопирован не полностью; подключите новый.
 - **403 / 404** — у токена нет доступа к этому репозиторию или не хватает права из списка выше.
-- **«Эта версия плагина Git работает в TrorPad 0.57 и новее»** — обновите TrorPad: Справка → Проверить обновления.
+- **«Эта версия плагина Git работает в TrorPad 0.58 и новее»** — обновите TrorPad: Справка → Проверить обновления.
