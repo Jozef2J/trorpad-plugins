@@ -145,6 +145,7 @@ impl Panel {
 
     fn file_patch(&mut self, path: &str, staged: bool) -> Result<(), String> {
         self.patch = call("scm_patch", json!({"path":path,"staged":staged}))?;
+        self.patch["selectable"]=json!(true);
         Ok(())
     }
 
@@ -228,10 +229,11 @@ impl Panel {
                 {
                     return Err("Обновите изменения".into());
                 }
-                call(
-                    "scm_patch",
-                    json!({"path":path,"staged":staged,"key":value["key"],"part":value["part"]}),
-                )?;
+                let mut request=json!({"path":path,"staged":staged,"key":value["key"],"part":value["part"]});
+                if let Some(lines)=value.get("lines"){
+                    request["lines"]=lines.clone();
+                }
+                call("scm_patch",request)?;
                 self.patch = Value::Null;
                 Ok(())
             })()),

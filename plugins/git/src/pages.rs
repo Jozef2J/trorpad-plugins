@@ -13,6 +13,7 @@ pub struct Pull {
     pub date: String,
     pub url: String,
     pub draft: bool,
+    pub dependabot: bool,
     pub detail: String,
 }
 
@@ -52,11 +53,12 @@ pub fn pulls(site: &Site, repo: &Repo, closed: bool) -> Result<Vec<Pull>, String
             let state = if closed { "closed" } else { "open" };
             let list = site.json(
                 "GET",
-                &format!("{api}/repos/{}/pulls?state={state}&per_page=30", repo.id),
+                &format!("{api}/repos/{}/pulls?state={state}&per_page=100", repo.id),
                 None,
             )?;
             for (i, item) in list.as_array().into_iter().flatten().enumerate() {
                 let mut pull = Pull {
+                    dependabot: item["user"]["login"] == "dependabot[bot]",
                     number: item["number"].as_u64().unwrap_or(0),
                     title: s(&item["title"]),
                     branch: s(&item["head"]["ref"]),

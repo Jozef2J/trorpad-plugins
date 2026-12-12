@@ -43,6 +43,7 @@ impl Panel {
             "more": self.log.len() == self.depth && self.depth < 1200,
             "stashes":self.stashes,
             "patch":self.patch,
+            "worktrees":self.worktrees,
             "branch": self.status.branch,
             "branches": self.branches,
             "ahead": self.status.ahead,
