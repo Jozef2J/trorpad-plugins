@@ -19,6 +19,7 @@ pub struct Status {
     pub behind: u32,
     pub staged: Vec<Change>,
     pub changed: Vec<Change>,
+    pub conflicts: Vec<Change>,
 }
 
 pub fn status(raw: &str) -> Status {
@@ -50,6 +51,10 @@ pub fn status(raw: &str) -> Status {
         let path = part.get(3..).unwrap_or_default().to_owned();
         if x == 'R' || x == 'C' {
             parts.next();
+        }
+        if matches!((x,y), ('A','A') | ('D','D') | ('U',_) | (_, 'U')) {
+            out.conflicts.push(Change { code: '!', path });
+            continue;
         }
         if x == '?' {
             out.changed.push(Change { code: 'U', path });

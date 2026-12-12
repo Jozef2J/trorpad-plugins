@@ -2,9 +2,9 @@
 
 **English** · [Русский](#git-по-русски)
 
-Git and GitHub/GitLab right inside TrorPad: changes, commits, branches, marks of changed lines, your repositories, pull requests, issues and builds — and editing files on GitHub without a copy on disk. Needs TrorPad 0.53 or newer.
+Git and GitHub/GitLab right inside TrorPad: changes, commits, branches, marks of changed lines, your repositories, pull requests, issues and builds — and editing files on GitHub without a copy on disk. Needs TrorPad 0.56 or newer.
 
-Open the panel: **Plugins → Git**, or **Ctrl+Alt+G**.
+Open the panel: **Plugins → Git**, or **Ctrl+Shift+G**.
 
 The plugin's own panel is in Russian; the button names below are their English translations.
 
@@ -48,6 +48,14 @@ The header shows the repository and has a back arrow to the list. Tabs:
 
 In a narrow panel the numbers on the tabs are hidden — hover a tab to see them.
 
+### Review and prepare changes
+
+Open a repository root. If both project folders are open, select the repository at the top of the Git panel. Each folder keeps a separate commit message. Select a modified file for a side-by-side comparison, or right-click it to stage individual hunks. Use the graph to inspect commits and compare revisions.
+
+Select a text conflict to review ours, base and theirs. Resolve each block or edit the result directly. Apply it to the editor, save and stage. This view supports UTF-8 files up to 128 KiB.
+
+For interactive rebase, start with a clean branch and select the commit before the range. Choose **Rebase commits after this one**, reorder the rows and choose pick, edit, squash, fixup or drop. Review the plan before confirming. This rewrites local history. Use a linear range of up to 100 commits. During a pause, amend the commit or resolve and stage conflicts, then continue or abort.
+
 ## Edit on GitHub without a copy
 
 The panel shows the repository's files. Click a file — it opens in an editor tab marked **GitHub · branch**. **Save** (Ctrl+S) does not write anywhere yet: the file joins the list **Not sent to GitHub**. When you are ready:
@@ -67,15 +75,15 @@ Next to the line numbers: green — added, yellow — changed, red — removed l
 - **"Git is not installed"** — install Git from [git-scm.com](https://git-scm.com/) and press refresh; restarting TrorPad is not needed.
 - **401 / "the token did not fit"** — the token expired or was copied incompletely; connect a new one.
 - **403 / 404** — the token has no access to this repository or lacks a permission from the list above.
-- **"This version of the Git plugin works in TrorPad 0.53 and newer"** — update TrorPad: Help → Check for updates.
+- **"This version of the Git plugin works in TrorPad 0.56 and newer"** — update TrorPad: Help → Check for updates.
 
 ---
 
 ## Git по-русски
 
-Git и GitHub/GitLab прямо в TrorPad: изменения, коммиты, ветки, отметки изменённых строк, ваши репозитории, запросы на слияние, задачи и сборки — и правка файлов на GitHub без копии на диске. Нужен TrorPad 0.53 или новее.
+Git и GitHub/GitLab прямо в TrorPad: изменения, коммиты, ветки, отметки изменённых строк, ваши репозитории, запросы на слияние, задачи и сборки — и правка файлов на GitHub без копии на диске. Нужен TrorPad 0.56 или новее.
 
-Открыть панель: **Плагины → Git** или **Ctrl+Alt+G**.
+Открыть панель: **Плагины → Git** или **Ctrl+Shift+G**.
 
 ## Подключить GitHub или GitLab
 
@@ -117,6 +125,14 @@ Git и GitHub/GitLab прямо в TrorPad: изменения, коммиты, 
 
 В узкой панели числа на вкладках скрываются — наведите на вкладку, чтобы их увидеть.
 
+### Проверка и подготовка изменений
+
+Откройте корневую папку репозитория. Если открыты обе папки проекта, выберите нужную вверху панели Git. У каждой свой черновик коммита. Щелчок по изменённому файлу открывает сравнение рядом. Чтобы подготовить только часть правок, нажмите правой кнопкой и выберите **Изменения по фрагментам**. В графе можно изучать и сравнивать коммиты.
+
+Щёлкните по текстовому конфликту, чтобы увидеть нашу версию, общую базу и их версию. Выбирайте блоки или правьте результат вручную. Перенесите результат в редактор, сохраните и добавьте в индекс. Поддерживаются файлы UTF-8 до 128 КиБ.
+
+Для интерактивного rebase нужна чистая ветка. Выберите в графе коммит перед нужным диапазоном и нажмите **Rebase после коммита…**. Расставьте строки по порядку и выберите pick, edit, squash, fixup или drop. Проверьте план перед подтверждением. Операция переписывает локальную историю. Доступно до 100 коммитов без слияний. При остановке исправьте коммит или разрешите конфликты, подготовьте файлы и продолжите либо прервите операцию.
+
 ## Правка на GitHub без копии
 
 В панели — файлы репозитория. Щёлкните файл — он откроется во вкладке с пометкой **GitHub · ветка**. **Сохранить** (Ctrl+S) пока никуда не пишет: файл попадает в список **Не отправлено на GitHub**. Когда всё готово:
@@ -136,4 +152,4 @@ Git и GitHub/GitLab прямо в TrorPad: изменения, коммиты, 
 - **«Git не установлен»** — установите Git с [git-scm.com](https://git-scm.com/) и нажмите «обновить»; перезапускать TrorPad не нужно.
 - **401 / «Токен не подошёл»** — токен истёк или скопирован не полностью; подключите новый.
 - **403 / 404** — у токена нет доступа к этому репозиторию или не хватает права из списка выше.
-- **«Эта версия плагина Git работает в TrorPad 0.53 и новее»** — обновите TrorPad: Справка → Проверить обновления.
+- **«Эта версия плагина Git работает в TrorPad 0.56 и новее»** — обновите TrorPad: Справка → Проверить обновления.
