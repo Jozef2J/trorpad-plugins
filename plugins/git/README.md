@@ -37,6 +37,10 @@ The list shows every repository the token can reach, with search and filters (**
 
 At the bottom: **Clone by address…** for any repository, and **New repository on GitHub…**.
 
+## Separate panels
+
+In TrorPad 0.62 or later, right-click a Git tab and choose **Open in a separate panel**. Drag its title to another tab or to an edge to split the view. For example, keep branches on the left and the graph below the editor. Reopen a closed panel from **Plugins → Git**. The layout is saved with the editor. All panels use the same local project or online repository. Opening a separate panel leaves the main tab selected.
+
 ## An open repository
 
 Local and direct repositories use the same tabs. Requests, issues and builds require a connected account.
@@ -123,6 +127,10 @@ Git и GitHub/GitLab прямо в TrorPad: изменения, коммиты, 
 - **Править на GitHub** — работа прямо на сайте без копии (см. ниже). Git не нужен.
 
 Внизу: **Клонировать по адресу…** для любого репозитория и **Новый репозиторий на GitHub…**.
+
+## Отдельные панели
+
+В TrorPad 0.62 и новее щёлкните по вкладке Git правой кнопкой и выберите **Открыть в отдельной панели**. Перетащите заголовок к другой вкладке или к краю окна для разделения. Например, оставьте ветки слева, а граф под редактором. Закрытую панель можно вернуть через **Плагины → Git**. Редактор запоминает раскладку. Все панели работают с общим локальным проектом или сетевым репозиторием. При открытии отдельной панели основная вкладка остаётся выбранной.
 
 ## Открытый репозиторий
 

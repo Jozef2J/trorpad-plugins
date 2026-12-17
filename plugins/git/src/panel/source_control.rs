@@ -5,6 +5,9 @@ impl Panel {
             return json!({"type": "scm", "problem": problem, "problem_actions": [{"id": "refresh", "label": "Обновить"}]});
         }
         let files = |list: &[Change]| -> Vec<Value> {
+            if self.tab != "changes" {
+                return Vec::new();
+            }
             list.iter()
                 .map(|c| json!({"path": c.path, "status": c.code.to_string()}))
                 .collect()
@@ -38,11 +41,11 @@ impl Panel {
         let mut spec = json!({
             "type": "scm",
             "root": self.root,
-            "graph": self.log,
+            "graph": if self.tab=="graph" {&self.log[..]} else {&[]},
             "scope": self.file_log,
             "more": self.log.len() == self.depth && self.depth < 1200,
             "stashes":self.stashes,
-            "patch":self.patch,
+            "patch":if self.tab=="changes" {&self.patch} else {&Value::Null},
             "worktrees":self.worktrees,
             "branch": self.status.branch,
             "branches": self.branches,

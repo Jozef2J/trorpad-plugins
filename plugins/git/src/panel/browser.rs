@@ -68,10 +68,15 @@ impl Panel {
         ];
         if connected {
             tabs.extend([
-                json!({"id":"pulls","label":"Запросы","count":if self.closed && self.tab=="pulls" {0}else{self.pulls.len()}}),
-                json!({"id":"issues","label":"Задачи","count":if self.closed && self.tab=="issues" {0}else{self.issues.len()}}),
+                json!({"id":"pulls","label":"Запросы","count":if self.closed_for("pulls") {0}else{self.pulls.len()}}),
+                json!({"id":"issues","label":"Задачи","count":if self.closed_for("issues") {0}else{self.issues.len()}}),
                 json!({"id":"runs","label":"Сборки","dot":self.runs.first().map(|r|r.state.as_str()).unwrap_or_default()}),
             ]);
+        }
+        for item in &mut tabs {
+            if let Some(tab) = item["id"].as_str() {
+                item["panel"] = json!(format!("git-{tab}"));
+            }
         }
         spec["browser"] = json!(true);
         spec["tabs"] = json!(tabs);
@@ -83,6 +88,8 @@ impl Panel {
 
     pub(super) fn reset_browser(&mut self, tab: &str) {
         self.tab = tab.into();
+        self.pages.clear();
+        self.home = None;
         self.closed = false;
         self.card.clear();
         self.files.clear();
@@ -120,9 +127,7 @@ impl Panel {
 
     pub(super) fn select_tab(&mut self, tab: &str) -> Result<(), String> {
         let remote = self.screen == Screen::Remote;
-        self.card.clear();
-        self.closed = false;
-        self.tab = tab.into();
+        self.switch_to(tab);
         match tab {
             "files" if !remote => self.local_files(),
             "graph" if remote => self.online_history("", false),
@@ -138,10 +143,10 @@ impl Panel {
                 self.working("Обновляю…");
                 if tab == "issues" {
                     self.issues.clear();
-                    self.issues = pages::issues(&site, &repo, false)?;
+                    self.issues = pages::issues(&site, &repo, self.closed)?;
                 } else {
                     self.pulls.clear();
-                    self.pulls = pages::pulls(&site, &repo, false)?;
+                    self.pulls = pages::pulls(&site, &repo, self.closed)?;
                     self.load_detail();
                 }
                 Ok(())
