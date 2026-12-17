@@ -4,9 +4,9 @@
     {
       "id": "git",
       "name": "Git",
-      "version": "2.5.0",
-      "download": "https://github.com/Jozef2J/trorpad-plugins/releases/download/git-v2.5.0/git-2.5.0.zip",
-      "sha256": "d62ecc8ff139bafac9efa584689ba8f36a6c5ca1faf3a75399a29a7ea4ddb317",
+      "version": "2.6.0",
+      "download": "https://github.com/Jozef2J/trorpad-plugins/releases/download/git-v2.6.0/git-2.6.0.zip",
+      "sha256": "c631830ab561c10e3e999908447eed2198ce1ac400e38619ef7035eae4d1c1f1",
       "permissions": [
         "git",
         "network"
@@ -16,8 +16,8 @@
         "github.com",
         "gitlab.com"
       ],
-      "description": "Browse files, changes, commit graphs, branches, pull requests, issues and builds locally or directly on GitHub and GitLab. Inspect job logs, cancel or retry builds. Highlight Dependabot pull requests. Local tools include inline blame, worktrees, line and hunk staging, conflict resolution and interactive rebase. Requires TrorPad 0.58 or newer.",
-      "description_ru": "Файлы, изменения, граф коммитов, ветки, запросы на слияние, задачи и сборки локально и напрямую на GitHub и GitLab. Просмотр логов, отмена и повтор сборок. Запросы Dependabot отмечены в списке. Локально доступны авторство строк, рабочие папки Git, подготовка отдельных строк и фрагментов, редактор конфликтов и интерактивный rebase. Нужен TrorPad 0.58 или новее.",
+      "description": "Open independent, movable Git panels in TrorPad 0.62 or newer. Browse files, changes, commit graphs, branches, pull requests, issues and builds locally or directly on GitHub and GitLab. Inspect job logs, cancel or retry builds. Highlight Dependabot pull requests. Local tools include inline blame, worktrees, line and hunk staging, conflict resolution and interactive rebase. Requires TrorPad 0.58 or newer.",
+      "description_ru": "Отдельные перемещаемые панели Git в TrorPad 0.62 и новее. Файлы, изменения, граф коммитов, ветки, запросы на слияние, задачи и сборки локально и напрямую на GitHub и GitLab. Просмотр логов, отмена и повтор сборок. Запросы Dependabot отмечены в списке. Локально доступны авторство строк, рабочие папки Git, подготовка отдельных строк и фрагментов, редактор конфликтов и интерактивный rebase. Нужен TrorPad 0.58 или новее.",
       "author": "Jozef2J",
       "homepage": "https://github.com/Jozef2J/trorpad-plugins/tree/main/plugins/git",
       "reviewed": true
