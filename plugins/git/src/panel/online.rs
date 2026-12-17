@@ -245,7 +245,7 @@ impl Edit {
 
 impl Panel {
     pub(super) fn online_history(&mut self, path: &str, more: bool) -> Result<(), String> {
-        self.tab = "graph".into();
+        self.switch_to("graph");
         self.working("Загружаю историю…");
         let e = self.edit.as_mut().ok_or("Нет репозитория")?;
         if !more {
@@ -292,7 +292,7 @@ impl Panel {
         if files.truncated {
             self.notice = "Показана только часть файлов".into()
         }
-        Ok(())
+        self.reload_pinned()
     }
 
     pub(super) fn create_online_branch(&mut self, name: &str) -> Result<(), String> {

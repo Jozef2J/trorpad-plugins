@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, HashMap};
 mod history;
 mod local;
 mod browser;
+mod docking;
 mod online;
 mod builds;
 mod source_control;
@@ -84,6 +85,10 @@ pub struct Panel {
     filter: usize,
     selected: String,
     tab: String,
+    panels: std::collections::BTreeSet<String>,
+    home: Option<String>,
+    workflow_panel: String,
+    pages: HashMap<String, (bool, String)>,
     closed: bool,
     card: String,
     pulls: Vec<Pull>,
@@ -378,6 +383,12 @@ impl Panel {
             .unwrap_or_default();
         self.operation=call("scm_rebase",json!({"op":"state"})).unwrap_or_default();
         self.read_history();
+        if self.showing("files") && let Err(e) = self.local_files() {
+            self.notice = e;
+        }
+        if self.showing("branches") && self.worktrees.is_null() {
+            let _ = self.load_trees();
+        }
         let sync = match (self.status.ahead, self.status.behind) {
             (0, 0) => String::new(),
             (a, 0) => format!(" ↑{a}"),
@@ -411,11 +422,11 @@ impl Panel {
             return;
         }
         let mut problems = Vec::new();
-        match pages::pulls(&site, &repo, self.closed && self.tab == "pulls") {
+        match pages::pulls(&site, &repo, self.closed_for("pulls")) {
             Ok(list) => self.pulls = list,
             Err(e) => problems.push(format!("запросы: {e}")),
         }
-        match pages::issues(&site, &repo, self.closed && self.tab == "issues") {
+        match pages::issues(&site, &repo, self.closed_for("issues")) {
             Ok(list) => self.issues = list,
             Err(e) => problems.push(format!("задачи: {e}")),
         }
@@ -430,16 +441,16 @@ impl Panel {
     }
 
     fn load_detail(&mut self) {
-        if self.tab != "pulls" {
+        if !self.showing("pulls") {
             return;
         }
         let Some((site, repo)) = self.repository() else {
             return;
         };
-        let wanted = if self.card.is_empty() {
+        let wanted = if self.card_for("pulls").is_empty() {
             self.pulls.first().map(|p| p.number)
         } else {
-            self.card.parse().ok()
+            self.card_for("pulls").parse().ok()
         };
         let Some(pull) = self.pulls.iter_mut().find(|p| Some(p.number) == wanted) else {
             return;
@@ -883,7 +894,7 @@ impl Panel {
                 )]),
             );
         }
-        host::panel("git", self.spec())
+        self.publish_panels()
     }
 
     fn act(&mut self, result: Result<(), String>) -> Result<(), String> {
@@ -1073,7 +1084,8 @@ impl Panel {
         self.reset_browser("files");
         if self.edit.as_ref().is_some_and(|e| e.repo.id == repo.id && e.site == self.site) {
             self.screen = Screen::Remote;
-            return self.load_files();
+            self.load_files()?;
+            return self.reload_pinned();
         }
         let branch = if repo.branch.is_empty() {
             "main".to_owned()
@@ -1087,7 +1099,8 @@ impl Panel {
             ..Edit::default()
         });
         self.screen = Screen::Remote;
-        self.load_files()
+        self.load_files()?;
+        self.reload_pinned()
     }
 
     fn load_files(&mut self) -> Result<(), String> {
@@ -1515,7 +1528,7 @@ impl Panel {
         }
         if id.starts_with("worktree_") { return self.tree_action(id,value); }
         if id == "refresh" && self.tab == "branches" {return self.load_trees();}
-        if id == "history_file" { self.tab = "graph".into(); }
+        if id == "history_file" { self.switch_to("graph"); }
         if id == "refresh" && self.tab == "files" {return self.local_files();}
         if let Some(result) = self.history_event(id,value) {return result;}
         if let Some(result) = self.page_event(id, value) {
@@ -1650,6 +1663,15 @@ impl Plugin for Panel {
 
     fn event(&mut self, name: &str, params: &Value) -> Result<(), String> {
         match name {
+            "panel_closed" => {
+                if let Some(tab) = params["panel"].as_str().and_then(docking::section) {
+                    self.panels.remove(tab);
+                    if self.workflow_panel == format!("git-{tab}") {
+                        self.workflow_panel.clear();
+                    }
+                }
+                return Ok(());
+            }
             "cursorLine" => return self.blame(params),
             "status" if self.screen == Screen::Remote => {self.select_tab("branches")?; return self.show();}
             "status" => {
@@ -1749,18 +1771,42 @@ impl Plugin for Panel {
         Ok(())
     }
 
-    fn panel_open(&mut self, _panel: &str) -> Result<(), String> {
-        self.open = true;
-        self.notice.clear();
-        if self.screen != Screen::Remote || host::info()?.root.unwrap_or_default()!=self.root {
-            self.start();
-        }
-        let _ = self.show();
-        self.enter();
-        self.show()
+    fn panel_open(&mut self, panel: &str) -> Result<(), String> {
+        self.open_panel(panel)
     }
 
-    fn panel_event(&mut self, _panel: &str, id: &str, value: &Value) -> Result<(), String> {
+    fn panel_event(&mut self, panel: &str, id: &str, value: &Value) -> Result<(), String> {
+        if id == "open_git" {
+            host::show_panel("git")?;
+            return self.show();
+        }
+        if matches!(id, "merge_open" | "plan_open") {
+            self.workflow_panel = panel.into();
+        }
+        let tab = docking::section(panel);
+        if tab.is_some() && !matches!(self.screen, Screen::Remote | Screen::Repo) {
+            return self.show();
+        }
+        if tab.is_some() && matches!(id, "tab" | "history_file" | "back") {
+            host::show_panel("git")?;
+            return self.handle_event(id, value);
+        }
+        self.in_section(tab, |this| this.handle_event(id, value))
+    }
+
+    fn answer(&mut self, id: &str, answer: Answer) -> Result<(), String> {
+        let tab = match id {
+            "new_tree" => Some("branches"),
+            "new_pull" | "merge" => Some("pulls"),
+            "new_issue" => Some("issues"),
+            _ => None,
+        };
+        self.in_section(tab.filter(|tab| self.panels.contains(*tab)), |this| this.handle_answer(id, answer))
+    }
+}
+
+impl Panel {
+    fn handle_event(&mut self, id: &str, value: &Value) -> Result<(), String> {
         self.notice.clear();
         if id=="runs_refresh" && self.tab=="runs" && matches!(self.screen, Screen::Repo | Screen::Remote) {
             if self.screen==Screen::Repo && self.root!=host::info()?.root.unwrap_or_default(){return Ok(())}
@@ -1777,7 +1823,7 @@ impl Plugin for Panel {
         self.act(result)
     }
 
-    fn answer(&mut self, id: &str, answer: Answer) -> Result<(), String> {
+    fn handle_answer(&mut self, id: &str, answer: Answer) -> Result<(), String> {
         let value = answer.value.trim().to_owned();
         let result = match id {
             "new_tree" => self.add_tree(&value, true),
@@ -1820,11 +1866,9 @@ impl Plugin for Panel {
                 Some((site, repo)) => pages::create_pull(&site, &repo, &value, self.active_branch())
                     .map(|number| {
                         self.notice = format!("Создан запрос #{number}");
-                        self.tab = if self.screen==Screen::Remote || self.tabs_shown() {
-                            "pulls".into()
-                        } else {
-                            self.tab.clone()
-                        };
+                        if self.screen == Screen::Remote || self.tabs_shown() {
+                            self.switch_to("pulls");
+                        }
                         self.closed = false;
                         self.card = number.to_string();
                         self.refresh_pages();
