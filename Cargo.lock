@@ -7,7 +7,7 @@ name = "ai-assistant"
 version = "1.3.0"
 dependencies = [
  "serde_json",
- "trorpad-plugin",
+ "trorpad-plugin 1.2.0",
 ]
 
 [[package]]
@@ -15,7 +15,7 @@ name = "git-panel"
 version = "2.6.0"
 dependencies = [
  "serde_json",
- "trorpad-plugin",
+ "trorpad-plugin 1.2.0",
 ]
 
 [[package]]
@@ -29,6 +29,13 @@ name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
+
+[[package]]
+name = "php-lsp"
+version = "1.0.0"
+dependencies = [
+ "trorpad-plugin 1.7.0",
+]
 
 [[package]]
 name = "proc-macro2"
@@ -106,6 +113,15 @@ dependencies = [
 name = "trorpad-plugin"
 version = "1.2.0"
 source = "git+https://github.com/Jozef2J/tror?tag=v0.33.0#ad5ed7ef4e33c8c427191c84c5bc2b93cbe18b60"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "trorpad-plugin"
+version = "1.7.0"
+source = "git+https://github.com/Jozef2J/tror?tag=v0.69.0#6fee4c90cc4368375f72aad097556da5e1a4dfeb"
 dependencies = [
  "serde",
  "serde_json",

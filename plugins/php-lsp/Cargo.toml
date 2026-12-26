@@ -1,0 +1,12 @@
+[package]
+name = "php-lsp"
+version = "1.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+trorpad-plugin = { git = "https://github.com/Jozef2J/tror", tag = "v0.69.0" }

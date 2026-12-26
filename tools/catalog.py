@@ -12,9 +12,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 REPO = os.environ.get("GITHUB_REPOSITORY", "Jozef2J/trorpad-plugins")
 DIST = ROOT / "dist"
-RISKY = {"fs", "hosts", "db", "git", "console"}
-KNOWN = {"fs", "network", "hosts", "db", "git", "console"}
-FIELDS = ["description", "description_ru", "author", "homepage"]
+RISKY = {"fs", "hosts", "db", "git", "console", "lsp"}
+KNOWN = {"fs", "network", "hosts", "db", "git", "console", "lsp"}
+FIELDS = ["description", "description_ru", "author", "homepage", "min_trorpad"]
 
 
 def fail(message):
