@@ -1,10 +1,10 @@
 {
   "id": "php-lsp",
-  "name": "PHP · LSP",
-  "version": "1.0.0",
-  "min_trorpad": "0.69.0",
-  "description": "PHP diagnostics, member completion, typo fixes and definitions for SFTP projects. Requires TrorPad 0.69.0 or later and Intelephense on the SSH host.",
-  "description_ru": "Диагностика PHP, подсказки методов, исправление опечаток и переходы по коду на SFTP. Нужен TrorPad 0.69.0 или новее и Intelephense на SSH-хосте.",
+  "name": "Code Intelligence",
+  "version": "2.0.0",
+  "min_trorpad": "0.70.0",
+  "description": "Local PHP, Python, JS/TS, jQuery, HTML, CSS and JSON support. Requires Node.js 22+ and npm on your computer. No server installation.",
+  "description_ru": "Локальные подсказки для PHP, Python, JS/TS, jQuery, HTML, CSS и JSON. Нужны Node.js 22+ и npm на компьютере. На сервере установка не требуется.",
   "author": "Jozef2J",
   "wasm": "plugin.wasm",
   "permissions": [
@@ -18,35 +18,35 @@
   "panels": [
     {
       "id": "php",
-      "title": "PHP · LSP",
+      "title": "Code Intelligence",
       "dock": "bottom"
     }
   ],
   "commands": [
     {
       "id": "diagnostics",
-      "title": "Диагностика PHP",
+      "title": "Диагностика кода",
       "key": "Ctrl+Alt+L"
     },
     {
       "id": "complete",
-      "title": "Подсказки PHP",
+      "title": "Подсказки кода",
       "key": "Ctrl+Alt+Space"
     },
     {
       "id": "define",
-      "title": "Перейти к определению PHP",
+      "title": "Перейти к определению в проекте",
       "key": "Ctrl+Alt+F12"
     },
     {
       "id": "settings",
-      "title": "Языковой сервер PHP"
+      "title": "Языковые пакеты"
     }
   ],
   "en": {
-    "Диагностика PHP": "PHP diagnostics",
-    "Подсказки PHP": "PHP completions",
-    "Перейти к определению PHP": "Go to PHP definition",
-    "Языковой сервер PHP": "PHP language server"
+    "Диагностика кода": "Code diagnostics",
+    "Подсказки кода": "Code completions",
+    "Перейти к определению в проекте": "Go to project definition",
+    "Языковые пакеты": "Language packs"
   }
 }
