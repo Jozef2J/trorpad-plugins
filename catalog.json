@@ -2,6 +2,23 @@
   "version": 1,
   "plugins": [
     {
+      "id": "php-lsp",
+      "name": "Code Intelligence",
+      "version": "2.0.0",
+      "download": "https://github.com/Jozef2J/trorpad-plugins/releases/download/php-lsp-v2.0.0/php-lsp-2.0.0.zip",
+      "sha256": "ea892e0c44a8c939007c34f94090eef4466d0ab3084739cd04aeb0cc7eca97e4",
+      "permissions": [
+        "lsp"
+      ],
+      "domains": [],
+      "description": "Local PHP, Python, JS/TS, jQuery, HTML, CSS and JSON support. Requires Node.js 22+ and npm on your computer. No server installation.",
+      "description_ru": "Локальные подсказки для PHP, Python, JS/TS, jQuery, HTML, CSS и JSON. Нужны Node.js 22+ и npm на компьютере. На сервере установка не требуется.",
+      "author": "Jozef2J",
+      "homepage": "https://github.com/Jozef2J/trorpad-plugins/tree/main/plugins/php-lsp",
+      "min_trorpad": "0.70.0",
+      "reviewed": true
+    },
+    {
       "id": "git",
       "name": "Git",
       "version": "2.6.0",
@@ -20,23 +37,6 @@
       "description_ru": "Отдельные перемещаемые панели Git в TrorPad 0.62 и новее. Файлы, изменения, граф коммитов, ветки, запросы на слияние, задачи и сборки локально и напрямую на GitHub и GitLab. Просмотр логов, отмена и повтор сборок. Запросы Dependabot отмечены в списке. Локально доступны авторство строк, рабочие папки Git, подготовка отдельных строк и фрагментов, редактор конфликтов и интерактивный rebase. Нужен TrorPad 0.58 или новее.",
       "author": "Jozef2J",
       "homepage": "https://github.com/Jozef2J/trorpad-plugins/tree/main/plugins/git",
-      "reviewed": true
-    },
-    {
-      "id": "php-lsp",
-      "name": "PHP · LSP",
-      "version": "1.0.0",
-      "download": "https://github.com/Jozef2J/trorpad-plugins/releases/download/php-lsp-v1.0.0/php-lsp-1.0.0.zip",
-      "sha256": "b1bc001b6e121c6554fbe0b9d4b5906cfe7f73f304f211c0f42248e91bfa31b7",
-      "permissions": [
-        "lsp"
-      ],
-      "domains": [],
-      "description": "PHP diagnostics, member completion, typo fixes and definitions for SFTP projects. Requires TrorPad 0.69.0 or later and Intelephense on the SSH host.",
-      "description_ru": "Диагностика PHP, подсказки методов, исправление опечаток и переходы по коду на SFTP. Нужен TrorPad 0.69.0 или новее и Intelephense на SSH-хосте.",
-      "author": "Jozef2J",
-      "homepage": "https://github.com/Jozef2J/trorpad-plugins/tree/main/plugins/php-lsp",
-      "min_trorpad": "0.69.0",
       "reviewed": true
     },
     {
