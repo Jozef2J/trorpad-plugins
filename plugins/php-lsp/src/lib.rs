@@ -1,35 +1,34 @@
 use trorpad_plugin::{Plugin, Value, host, json};
 
 const PANEL: &str = "php";
-const EXTENSIONS: [&str; 7] = ["php", "php3", "php4", "php5", "php7", "php8", "phtml"];
+const EXTENSIONS: [&str; 22] = [
+    "php", "php3", "php4", "php5", "php7", "php8", "phtml", "py", "pyi", "js", "ts", "jsx", "tsx",
+    "mjs", "cjs", "html", "htm", "css", "less", "scss", "json", "jsonc",
+];
 
 #[derive(Default)]
-struct Php;
+struct Code;
 
-trorpad_plugin::export!(Php);
+trorpad_plugin::export!(Code);
 
 fn supports(path: &str) -> bool {
-    path.split_once(": ").is_some_and(|(_, path)| {
-        path.starts_with('/')
-            && path
-                .rsplit_once('.')
-                .is_some_and(|(_, ext)| EXTENSIONS.iter().any(|e| ext.eq_ignore_ascii_case(e)))
-    })
+    path.rsplit_once('.')
+        .is_some_and(|(_, ext)| EXTENSIONS.iter().any(|e| ext.eq_ignore_ascii_case(e)))
 }
 fn profile(page: &str) -> Result<Value, String> {
     if !matches!(
         page,
         "resume" | "diagnostics" | "complete" | "define" | "settings"
     ) {
-        return Err("Unknown PHP view".into());
+        return Err("Unknown language view".into());
     }
     Ok(
-        json!({"server":"intelephense","extensions":EXTENSIONS,"triggers":["->","?->","::"],"page":page}),
+        json!({"server":"local","extensions":EXTENSIONS,"triggers":["->","?->","::",".","<",":"],"page":page}),
     )
 }
 fn view(page: &str, show: bool) -> Result<(), String> {
-    if host::api() < 13 {
-        return Err("Обновите TrorPad до 0.69.0 / Update TrorPad to 0.69.0".into());
+    if host::api() < 14 {
+        return Err("Обновите TrorPad до 0.70.0 / Update TrorPad to 0.70.0".into());
     }
     let config = profile(page)?;
     if show {
@@ -37,7 +36,7 @@ fn view(page: &str, show: bool) -> Result<(), String> {
     }
     host::language(PANEL, config)
 }
-impl Plugin for Php {
+impl Plugin for Code {
     fn command(&mut self, id: &str) -> Result<(), String> {
         view(id, true)
     }
@@ -47,7 +46,7 @@ impl Plugin for Php {
             "status" => view("settings", true),
             "activeChanged" => {
                 let active = params["path"].as_str().is_some_and(supports);
-                host::status(if active { "PHP · LSP" } else { "" }, "Intelephense · SSH")
+                host::status(if active { "Code Intelligence" } else { "" }, "Local")
             }
             _ => Ok(()),
         }
@@ -71,15 +70,13 @@ impl Plugin for Php {
 mod tests {
     use super::*;
     #[test]
-    fn filters_remote_documents() {
+    fn filters_supported_documents() {
         assert!(supports("прод: /папка/INDEX.PHP"));
         assert!(supports("dev: /views/template.phtml"));
-        for path in [
-            "/local/file.php",
-            "D:\\file.php",
-            "dev: /index.html",
-            "dev: /index.php.bak",
-        ] {
+        assert!(supports("/local/file.php"));
+        assert!(supports("D:\\file.php"));
+        assert!(supports("dev: /index.html"));
+        for path in ["dev: /file.exe", "dev: /index.php.bak"] {
             assert!(!supports(path))
         }
     }
